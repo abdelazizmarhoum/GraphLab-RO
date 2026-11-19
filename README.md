@@ -145,10 +145,12 @@ Recherche hamiltonienne et coloration exacte : **12 sommets maximum**
 - `documentation/phase1.md` — fondations du projet (terminée)
 - `documentation/phase2.md` — authentification et collection (terminée)
 - `documentation/phase3.md` — éditeur, import et persistance locale (terminée)
+- `documentation/phase4.md` — propriétés des graphes et matrice d'adjacence (terminée)
 
 ## État d'avancement
 
 - ✅ Phase 1 — Fondations
 - ✅ Phase 2 — Authentification et collection serveur
 - ✅ Phase 3 — Éditeur de graphe, import textuel et sauvegarde locale
-- ⏳ Phase 4 — Analyse des propriétés et matrice d'adjacence
+- ✅ Phase 4 — Analyse des propriétés et matrice d'adjacence
+- ⏳ Phase 5 — Dijkstra et Bellman-Ford
