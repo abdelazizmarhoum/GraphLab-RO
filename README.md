@@ -150,6 +150,11 @@ Recherche hamiltonienne et coloration exacte : **12 sommets maximum**
 - `documentation/phase6.md` — coloration exacte et planification d'examens (terminée)
 - `documentation/phase7.md` — historique, collection partagée et intégration (terminée)
 - `documentation/phase8.md` — tests, robustesse et mode hors ligne (terminée)
+- `documentation/phase9.md` — documentation finale et présentation (terminée)
+- `documentation/architecture.md` — architecture technique et contrat API
+- `documentation/guide-utilisateur.md` — guide des écrans et des workflows
+- `documentation/scenarios-demo.md` — scénarios de démonstration
+- `documentation/repartition-taches.md` — répartition des livrables
 
 ## État d'avancement
 
@@ -161,4 +166,4 @@ Recherche hamiltonienne et coloration exacte : **12 sommets maximum**
 - ✅ Phase 6 — Coloration et planification d'examens
 - ✅ Phase 7 — Historique, collection partagée et intégration
 - ✅ Phase 8 — Tests, robustesse et mode hors ligne
-- ⏳ Phase 9 — Documentation et présentation finale
+- ✅ Phase 9 — Documentation et présentation finale
