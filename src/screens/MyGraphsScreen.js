@@ -13,6 +13,7 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import useGraphStore from '../store/graphStore';
 import { getAllGraphs, deleteGraph } from '../db/graphRepository';
+import { graphsAPI } from '../utils/api';
 
 export default function MyGraphsScreen({ navigation }) {
   const db         = useSQLiteContext();
@@ -78,6 +79,22 @@ export default function MyGraphsScreen({ navigation }) {
     );
   }
 
+  async function handlePublish(item) {
+    try {
+      await graphsAPI.publish({
+        title: item.name,
+        directed: item.directed,
+        weighted: item.weighted,
+        vertices: item.vertices,
+        edges: item.edges,
+      });
+      Alert.alert('Publié', 'Le graphe est disponible dans la collection partagée.');
+    } catch (error) {
+      const message = error.response?.data?.message || error.message;
+      Alert.alert('Publication impossible', message);
+    }
+  }
+
   function formatDate(iso) {
     const d = new Date(iso);
     return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -128,13 +145,18 @@ export default function MyGraphsScreen({ navigation }) {
               </Text>
               <Text style={styles.cardDate}>{formatDate(item.updatedAt)}</Text>
             </View>
-            <TouchableOpacity
-              style={styles.deleteBtn}
-              onPress={() => handleDelete(item)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Text style={styles.deleteBtnText}>🗑</Text>
-            </TouchableOpacity>
+            <View style={styles.cardActions}>
+              <TouchableOpacity style={styles.publishBtn} onPress={() => handlePublish(item)}>
+                <Text style={styles.publishText}>Publier</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.deleteBtn}
+                onPress={() => handleDelete(item)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.deleteBtnText}>🗑</Text>
+              </TouchableOpacity>
+            </View>
           </TouchableOpacity>
         )}
       />
@@ -185,6 +207,9 @@ const styles = StyleSheet.create({
   cardName:  { fontSize: 16, fontWeight: '700', color: '#111827', marginBottom: 3 },
   cardMeta:  { fontSize: 12, color: '#6b7280', marginBottom: 2 },
   cardDate:  { fontSize: 11, color: '#9ca3af' },
+  cardActions: { alignItems: 'flex-end', gap: 8 },
+  publishBtn: { backgroundColor: '#eff6ff', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5 },
+  publishText: { color: '#1a56db', fontSize: 11, fontWeight: '700' },
   deleteBtn: { padding: 6 },
   deleteBtnText: { fontSize: 18 },
 
