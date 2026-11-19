@@ -21,7 +21,6 @@ import {
   Platform,
   ActivityIndicator,
   ScrollView,
-  Alert,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
@@ -202,7 +201,7 @@ export default function AuthScreen() {
                 ? 'Déjà un compte ? '
                 : 'Pas encore de compte ? '}
               <Text style={styles.switchLink}>
-                {isRegister ? 'Se connecter' : 'S\'inscrire'}
+                {isRegister ? 'Se connecter' : "S'inscrire"}
               </Text>
             </Text>
           </TouchableOpacity>
@@ -210,7 +209,7 @@ export default function AuthScreen() {
 
         {/* Note hors-ligne */}
         <Text style={styles.offlineNote}>
-          Les calculs et l'historique fonctionnent sans réseau.{'\n'}
+          Les calculs et l&apos;historique fonctionnent sans réseau.{'\n'}
           La connexion est requise uniquement pour la galerie partagée.
         </Text>
       </ScrollView>

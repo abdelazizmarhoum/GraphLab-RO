@@ -3,7 +3,7 @@
  * Création et migration des tables SQLite locales.
  *
  * À appeler une seule fois au démarrage de l'application (dans App.js).
- * Utilise expo-sqlite v2 (API asynchrone).
+ * Utilise l'API asynchrone expo-sqlite.
  *
  * Tables :
  *   saved_graphs        — graphes personnels de l'utilisateur
@@ -38,7 +38,7 @@ export async function initDatabase() {
  * Idempotent : peut être appelée plusieurs fois sans effet destructeur.
  * @param {SQLite.SQLiteDatabase} db
  */
-async function runMigrations(db) {
+export async function runMigrations(db) {
   // ── saved_graphs ─────────────────────────────────────────────────────────
   await db.execAsync(`
     CREATE TABLE IF NOT EXISTS saved_graphs (
@@ -76,11 +76,27 @@ async function runMigrations(db) {
       id            TEXT PRIMARY KEY,
       graph_id      TEXT,
       name          TEXT,
+      directed        INTEGER NOT NULL DEFAULT 0,
+      weighted        INTEGER NOT NULL DEFAULT 0,
       vertices_json TEXT NOT NULL,
       edges_json    TEXT NOT NULL,
       saved_at      TEXT NOT NULL
     );
   `);
+
+  // Add draft graph options to databases created before Phase 3.
+  const draftColumns = await db.getAllAsync('PRAGMA table_info(graph_drafts)');
+  const columnNames = new Set(draftColumns.map((column) => column.name));
+  if (!columnNames.has('directed')) {
+    await db.execAsync(
+      'ALTER TABLE graph_drafts ADD COLUMN directed INTEGER NOT NULL DEFAULT 0;'
+    );
+  }
+  if (!columnNames.has('weighted')) {
+    await db.execAsync(
+      'ALTER TABLE graph_drafts ADD COLUMN weighted INTEGER NOT NULL DEFAULT 0;'
+    );
+  }
 
   // ── session ───────────────────────────────────────────────────────────────
   // Contrainte id = 1 : une seule ligne (session active)

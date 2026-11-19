@@ -193,7 +193,7 @@ export function validateAdjacencyMatrix(matrix, directed = false) {
  */
 export function validateEdgeList(lines) {
   const errors = [];
-  const PATTERN = /^(\S+)\s*(-|->)\s*(\S+?)(?::(-?\d+(?:\.\d+)?))?$/;
+  const PATTERN = /^(\S+)\s*(->|-)\s*(\S+?)(?::(-?\d+(?:\.\d+)?))?$/;
 
   lines.forEach((line, i) => {
     const trimmed = line.trim();

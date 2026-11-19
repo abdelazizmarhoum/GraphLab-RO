@@ -28,9 +28,13 @@ et à la collection partagée ; il ne calcule jamais aucun algorithme.
 ├── src/
 │   ├── graph/
 │   │   ├── model.js          # format canonique du graphe + opérations immuables
+│   │   ├── parser.js         # listes d'arêtes et matrices d'adjacence
 │   │   └── validate.js       # validation graphe / matrice / liste d'arêtes
+│   ├── components/
+│   │   └── GraphCanvas.js    # visualisation Cytoscape dans une WebView
 │   ├── db/
-│   │   └── migrations.js     # schéma SQLite complet (5 tables)
+│   │   ├── migrations.js     # schéma SQLite complet (5 tables)
+│   │   └── graphRepository.js# CRUD graphes locaux et brouillons
 │   ├── store/
 │   │   ├── authStore.js      # session, token, utilisateur (Zustand)
 │   │   └── graphStore.js     # graphe courant, dirty flag (Zustand)
@@ -138,3 +142,13 @@ Recherche hamiltonienne et coloration exacte : **12 sommets maximum**
 
 - `docx.txt` — cahier des charges v1.0 (spécifications fonctionnelles et techniques)
 - `PHASES.txt` — plan de développement en 9 phases
+- `documentation/phase1.md` — fondations du projet (terminée)
+- `documentation/phase2.md` — authentification et collection (terminée)
+- `documentation/phase3.md` — éditeur, import et persistance locale (terminée)
+
+## État d'avancement
+
+- ✅ Phase 1 — Fondations
+- ✅ Phase 2 — Authentification et collection serveur
+- ✅ Phase 3 — Éditeur de graphe, import textuel et sauvegarde locale
+- ⏳ Phase 4 — Analyse des propriétés et matrice d'adjacence

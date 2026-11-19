@@ -73,7 +73,7 @@ export default function SettingsScreen() {
 
       <Text style={styles.sectionTitle}>Serveur</Text>
       <View style={styles.card}>
-        <Text style={styles.label}>URL de l'API</Text>
+        <Text style={styles.label}>URL de l&apos;API</Text>
         <TextInput
           style={styles.input}
           value={serverUrl}

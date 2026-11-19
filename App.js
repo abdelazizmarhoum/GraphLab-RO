@@ -9,13 +9,12 @@
  *   4. Monter AppNavigator (Auth ou MainTabs selon authStore).
  */
 
-import React, { useEffect, useCallback } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 
 import AppNavigator from './src/navigation/AppNavigator';
-import { initDatabase } from './src/db/migrations';
+import { runMigrations } from './src/db/migrations';
 import { restoreSession } from './src/utils/authService';
 import { setBaseURL, setUnauthorizedHandler } from './src/utils/api';
 import { getServerUrl } from './src/db/settingsRepository';
@@ -59,74 +58,18 @@ function AppBootstrap() {
     }
 
     bootstrap();
-  }, []);
+  }, [authLogin, authLogout, db, setLoaded]);
 
   return <AppNavigator />;
 }
 
 // ── Composant racine ──────────────────────────────────────────────────────────
 export default function App() {
-  const migrateDb = useCallback(async (db) => {
-    // initDatabase n'est pas rappelé car SQLiteProvider ouvre déjà la DB ;
-    // on exécute uniquement les migrations (CREATE TABLE IF NOT EXISTS).
-    const { runMigrations } = await import('./src/db/migrations');
-    // runMigrations est privée — on réexporte initDatabase qui fait les deux.
-    // Ici on rouvre simplement avec initDatabase pour cohérence.
-  }, []);
-
   return (
     <SQLiteProvider
       databaseName="graphlab.db"
       onInit={async (db) => {
-        // PRAGMA
-        await db.execAsync('PRAGMA journal_mode = WAL;');
-        await db.execAsync('PRAGMA foreign_keys = ON;');
-
-        // Tables
-        await db.execAsync(`
-          CREATE TABLE IF NOT EXISTS saved_graphs (
-            id TEXT PRIMARY KEY, name TEXT NOT NULL,
-            directed INTEGER NOT NULL DEFAULT 0,
-            weighted INTEGER NOT NULL DEFAULT 0,
-            vertices_json TEXT NOT NULL, edges_json TEXT NOT NULL,
-            source TEXT NOT NULL DEFAULT 'local',
-            remote_id TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-          );
-        `);
-        await db.execAsync(`
-          CREATE TABLE IF NOT EXISTS computation_history (
-            id TEXT PRIMARY KEY, graph_id TEXT,
-            graph_snapshot_json TEXT NOT NULL, type TEXT NOT NULL,
-            params_json TEXT, result_json TEXT NOT NULL,
-            trace_json TEXT, created_at TEXT NOT NULL
-          );
-        `);
-        await db.execAsync(`
-          CREATE TABLE IF NOT EXISTS graph_drafts (
-            id TEXT PRIMARY KEY, graph_id TEXT, name TEXT,
-            vertices_json TEXT NOT NULL, edges_json TEXT NOT NULL,
-            saved_at TEXT NOT NULL
-          );
-        `);
-        await db.execAsync(`
-          CREATE TABLE IF NOT EXISTS session (
-            id INTEGER PRIMARY KEY CHECK (id = 1),
-            user_id TEXT NOT NULL, email TEXT NOT NULL, name TEXT,
-            token TEXT NOT NULL, expires_at TEXT NOT NULL
-          );
-        `);
-        await db.execAsync(`
-          CREATE TABLE IF NOT EXISTS app_settings (
-            key TEXT PRIMARY KEY, value TEXT NOT NULL
-          );
-        `);
-        await db.execAsync(`
-          INSERT OR IGNORE INTO app_settings (key, value)
-          VALUES
-            ('server_url', 'http://localhost:3000/api'),
-            ('theme', 'light'),
-            ('language', 'fr');
-        `);
+        await runMigrations(db);
       }}
       useSuspense={false}
     >
@@ -135,12 +78,3 @@ export default function App() {
     </SQLiteProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#f0f4f8',
-  },
-});
