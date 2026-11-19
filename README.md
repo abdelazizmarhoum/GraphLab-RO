@@ -147,6 +147,7 @@ Recherche hamiltonienne et coloration exacte : **12 sommets maximum**
 - `documentation/phase3.md` — éditeur, import et persistance locale (terminée)
 - `documentation/phase4.md` — propriétés des graphes et matrice d'adjacence (terminée)
 - `documentation/phase5.md` — Dijkstra, Bellman-Ford et traces d'itérations (terminée)
+- `documentation/phase6.md` — coloration exacte et planification d'examens (terminée)
 
 ## État d'avancement
 
@@ -155,4 +156,5 @@ Recherche hamiltonienne et coloration exacte : **12 sommets maximum**
 - ✅ Phase 3 — Éditeur de graphe, import textuel et sauvegarde locale
 - ✅ Phase 4 — Analyse des propriétés et matrice d'adjacence
 - ✅ Phase 5 — Dijkstra et Bellman-Ford
-- ⏳ Phase 6 — Coloration et planification d'examens
+- ✅ Phase 6 — Coloration et planification d'examens
+- ⏳ Phase 7 — Historique et expérience utilisateur
