@@ -149,6 +149,7 @@ Recherche hamiltonienne et coloration exacte : **12 sommets maximum**
 - `documentation/phase5.md` — Dijkstra, Bellman-Ford et traces d'itérations (terminée)
 - `documentation/phase6.md` — coloration exacte et planification d'examens (terminée)
 - `documentation/phase7.md` — historique, collection partagée et intégration (terminée)
+- `documentation/phase8.md` — tests, robustesse et mode hors ligne (terminée)
 
 ## État d'avancement
 
@@ -159,4 +160,5 @@ Recherche hamiltonienne et coloration exacte : **12 sommets maximum**
 - ✅ Phase 5 — Dijkstra et Bellman-Ford
 - ✅ Phase 6 — Coloration et planification d'examens
 - ✅ Phase 7 — Historique, collection partagée et intégration
-- ⏳ Phase 8 — Tests, robustesse et mode hors ligne
+- ✅ Phase 8 — Tests, robustesse et mode hors ligne
+- ⏳ Phase 9 — Documentation et présentation finale
