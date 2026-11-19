@@ -1,0 +1,114 @@
+/**
+ * db/migrations.js
+ * Création et migration des tables SQLite locales.
+ *
+ * À appeler une seule fois au démarrage de l'application (dans App.js).
+ * Utilise expo-sqlite v2 (API asynchrone).
+ *
+ * Tables :
+ *   saved_graphs        — graphes personnels de l'utilisateur
+ *   computation_history — historique des calculs
+ *   graph_drafts        — sauvegarde automatique de l'éditeur
+ *   session             — session utilisateur (token JWT)
+ *   app_settings        — URL du serveur, préférences
+ */
+
+import * as SQLite from 'expo-sqlite';
+
+/** Nom de la base de données locale */
+export const DB_NAME = 'graphlab.db';
+
+/**
+ * Ouvre (ou crée) la base de données et exécute toutes les migrations.
+ * @returns {Promise<SQLite.SQLiteDatabase>} instance de la DB prête à l'emploi
+ */
+export async function initDatabase() {
+  const db = await SQLite.openDatabaseAsync(DB_NAME);
+
+  await db.execAsync(`PRAGMA journal_mode = WAL;`);
+  await db.execAsync(`PRAGMA foreign_keys = ON;`);
+
+  await runMigrations(db);
+
+  return db;
+}
+
+/**
+ * Exécute chaque instruction CREATE TABLE IF NOT EXISTS.
+ * Idempotent : peut être appelée plusieurs fois sans effet destructeur.
+ * @param {SQLite.SQLiteDatabase} db
+ */
+async function runMigrations(db) {
+  // ── saved_graphs ─────────────────────────────────────────────────────────
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS saved_graphs (
+      id            TEXT PRIMARY KEY,
+      name          TEXT NOT NULL,
+      directed      INTEGER NOT NULL DEFAULT 0,
+      weighted      INTEGER NOT NULL DEFAULT 0,
+      vertices_json TEXT NOT NULL,
+      edges_json    TEXT NOT NULL,
+      source        TEXT NOT NULL DEFAULT 'local',
+      remote_id     TEXT,
+      created_at    TEXT NOT NULL,
+      updated_at    TEXT NOT NULL
+    );
+  `);
+
+  // ── computation_history ───────────────────────────────────────────────────
+  // type : 'analyze' | 'dijkstra' | 'bellman_ford' | 'coloring' | 'matrix'
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS computation_history (
+      id                  TEXT PRIMARY KEY,
+      graph_id            TEXT,
+      graph_snapshot_json TEXT NOT NULL,
+      type                TEXT NOT NULL,
+      params_json         TEXT,
+      result_json         TEXT NOT NULL,
+      trace_json          TEXT,
+      created_at          TEXT NOT NULL
+    );
+  `);
+
+  // ── graph_drafts ──────────────────────────────────────────────────────────
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS graph_drafts (
+      id            TEXT PRIMARY KEY,
+      graph_id      TEXT,
+      name          TEXT,
+      vertices_json TEXT NOT NULL,
+      edges_json    TEXT NOT NULL,
+      saved_at      TEXT NOT NULL
+    );
+  `);
+
+  // ── session ───────────────────────────────────────────────────────────────
+  // Contrainte id = 1 : une seule ligne (session active)
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS session (
+      id         INTEGER PRIMARY KEY CHECK (id = 1),
+      user_id    TEXT NOT NULL,
+      email      TEXT NOT NULL,
+      name       TEXT,
+      token      TEXT NOT NULL,
+      expires_at TEXT NOT NULL
+    );
+  `);
+
+  // ── app_settings ──────────────────────────────────────────────────────────
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `);
+
+  // Valeurs par défaut des paramètres
+  await db.execAsync(`
+    INSERT OR IGNORE INTO app_settings (key, value)
+    VALUES
+      ('server_url', 'http://localhost:3000/api'),
+      ('theme',      'light'),
+      ('language',   'fr');
+  `);
+}

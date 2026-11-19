@@ -1,0 +1,11 @@
+// Mock expo-sqlite pour les tests Jest (environnement Node, pas React Native)
+const mockDb = {
+  execAsync: jest.fn().mockResolvedValue(undefined),
+  runAsync: jest.fn().mockResolvedValue({ lastInsertRowId: 1, changes: 1 }),
+  getFirstAsync: jest.fn().mockResolvedValue(null),
+  getAllAsync: jest.fn().mockResolvedValue([]),
+};
+
+module.exports = {
+  openDatabaseAsync: jest.fn().mockResolvedValue(mockDb),
+};

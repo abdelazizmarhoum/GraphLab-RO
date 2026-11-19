@@ -1,0 +1,8 @@
+// Mock expo-secure-store pour les tests Jest
+const store = {};
+
+module.exports = {
+  setItemAsync: jest.fn(async (key, value) => { store[key] = value; }),
+  getItemAsync: jest.fn(async (key) => store[key] ?? null),
+  deleteItemAsync: jest.fn(async (key) => { delete store[key]; }),
+};

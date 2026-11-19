@@ -1,0 +1,453 @@
+Cahier des Charges — GraphLab RO
+Application mobile d'aide à l'apprentissage de la Recherche Opérationnelle (Théorie des Graphes et Plus Court Chemin)
+Version 1.0 — Document de spécifications (Livrable 1)
+Projet de Développement Mobile avec React Native
+________________________________________
+1. Contexte et problématique
+1.1 Contexte
+Les étudiants du module Recherche Opérationnelle (4IIR) étudient la théorie des graphes (Chapitre 1) et le problème du plus court chemin (Chapitre 2). Les exercices de ce module exigent des calculs manuels répétitifs et structurés : degrés, matrices d'adjacence, vérification de propriétés (connexité, complétude, eulérianité, hamiltonianité), et surtout la construction pas à pas des tableaux d'itérations des algorithmes de Dijkstra et de Bellman-Ford.
+1.2 Problématique
+Les étudiants rencontrent trois difficultés récurrentes :
+1.	Aucun outil unifié. Les ressources existantes sont dispersées (un site pour les matrices, un autre pour Dijkstra, Graphviz pour le dessin) et aucun ne reproduit le format exact des tableaux d'itérations enseigné en cours.
+2.	Vérification impossible. Après un calcul manuel, l'étudiant n'a aucun moyen fiable de vérifier ses résultats avant de rendre son travail.
+3.	Perte de travail. Les exercices sont refaits à chaque session, sans historique réutilisable.
+1.3 Solution proposée
+GraphLab RO est une application mobile qui permet à l'étudiant de :
+•	Construire un graphe (éditeur visuel ou saisie textuelle) ;
+•	Analyser ses propriétés (types, degrés, connexité, eulérianité, hamiltonianité, coloration) ;
+•	Exécuter les algorithmes du cours (Dijkstra, Bellman-Ford) avec tableau d'itérations pas à pas identique au format du cours ;
+•	Conserver localement ses graphes et l'historique de ses calculs, accessibles hors ligne ;
+•	Publier et parcourir une collection partagée de graphes (exemples du cours et graphes d'autres étudiants).
+1.4 Périmètre académique
+L'application couvre exclusivement le contenu des deux chapitres fournis :
+Module	Contenu	Référence PDF
+M1	Fondamentaux des graphes : types, connexité, degrés, chaînes/chemins/cycles/circuits, eulérien, hamiltonien, graphes valués	Ch.1 pp.4–48
+M2	Représentation matricielle : matrice d'adjacence (non orienté et orienté)	Ch.1 pp.50–54
+M3	Coloration des sommets : coloration propre, nombre chromatique, ensembles stables, k-coloration, planification d'examens	Ch.1 pp.61–77
+M4	Plus court chemin : graphes valués, circuits négatifs, Dijkstra, Bellman-Ford, tables d'itérations, reconstruction de chemin	Ch.2 pp.4–50
+Explicitement exclu (non couvert par les PDF) : BFS/DFS en tant qu'algorithmes nommés, tri topologique, arbres couvrants (Kruskal/Prim), flot maximal, matrice d'incidence, algorithmes nommés de coloration (Welsh-Powell, DSATUR, glouton), Floyd-Warshall, A*.
+________________________________________
+2. Objectifs
+2.1 Objectifs fonctionnels
+Réf.	Objectif
+OF1	Permettre la création et l'édition de graphes orientés/non orientés, valués/non valués
+OF2	Calculer et afficher toutes les propriétés du Chapitre 1
+OF3	Générer et afficher la matrice d'adjacence
+OF4	Exécuter Dijkstra et Bellman-Ford avec tableau d'itérations pas à pas
+OF5	Détecter les circuits négatifs (Bellman-Ford)
+OF6	Proposer la coloration de graphes et l'application de planification d'examens
+OF7	Persister localement graphes et historique (SQLite)
+OF8	Authentifier les utilisateurs via le serveur
+OF9	Publier et parcourir une collection partagée de graphes
+2.2 Objectifs techniques
+•	Application React Native multiplateforme (Android prioritaire, iOS compatible).
+•	Algorithmes implémentés en JavaScript, exécutés côté client.
+•	Stockage local SQLite pour les données personnelles.
+•	API REST (Express + PostgreSQL) pour l'authentification et la collection partagée.
+•	Navigation via React Navigation.
+•	Gestion d'état via Zustand.
+2.3 Objectifs pédagogiques
+•	Chaque fonctionnalité est traçable à une page précise des PDF du cours.
+•	Chaque algorithme est testé contre les exemples et exercices du cours.
+•	L'application sert d'outil de vérification, pas de substitut à l'apprentissage.
+________________________________________
+3. Acteurs et cas d'utilisation
+3.1 Acteurs
+Acteur	Description
+Étudiant	Utilisateur principal. Crée, analyse, calcule, sauvegarde, publie et parcourt des graphes.
+Serveur	Fournit l'authentification et la collection partagée. Ne calcule jamais.
+3.2 Cas d'utilisation principaux
+UC01 — S'authentifier (inscription / connexion)
+UC02 — Créer un graphe (éditeur visuel)
+UC03 — Importer un graphe (liste d'arêtes / matrice d'adjacence)
+UC04 — Analyser les propriétés d'un graphe
+UC05 — Afficher la matrice d'adjacence
+UC06 — Vérifier eulérianité / hamiltonianité
+UC07 — Exécuter Dijkstra avec tableau d'itérations
+UC08 — Exécuter Bellman-Ford avec tableau d'itérations
+UC09 — Détecter un circuit négatif
+UC10 — Colorer un graphe / planifier des examens
+UC11 — Sauvegarder un graphe localement
+UC12 — Consulter l'historique des calculs
+UC13 — Parcourir la collection partagée
+UC14 — Publier un graphe dans la collection
+UC15 — Importer un graphe de la collection vers le stockage local
+________________________________________
+4. Spécifications fonctionnelles
+4.1 Module M1 — Fondamentaux des graphes
+F1.1 — Éditeur de graphe
+Attribut	Spécification
+Description	Interface visuelle pour ajouter/supprimer des sommets et des arêtes/arcs
+Entrées	Toucher (ajout sommet), glisser (déplacement), sélection de deux sommets (arête)
+Options	Orienté / non orienté ; valué / non valué
+Sortie	Objet graphe au format canonique JSON
+Validation	Boucles autorisées (multigraphe), arcs dupliqués signalés
+Référence	Ch.1 pp.5–7, 14–17
+F1.2 — Saisie textuelle
+Attribut	Spécification
+Description	Import par liste d'arêtes ou matrice d'adjacence
+Format liste	A-B (non orienté), A->B (orienté), A-B: 4 (valué)
+Format matrice	Grille numérique, 0/1 (non valué) ou poids (valué)
+Validation	Sommets référencés existants, matrice carrée, symétrie si non orienté
+Référence	Ch.1 pp.50–54 ; Ch.2 p.5
+F1.3 — Analyse des propriétés
+Propriété	Calcul	Référence
+Ordre	Nombre de sommets	Ch.1 p.43
+Degré de chaque sommet	Nombre d'arêtes incidentes (boucle = 2)	Ch.1 pp.20–22
+Degré du graphe Δ(G)	Degré maximal	Ch.1 p.20
+Simple	Sans boucle ni arête multiple	Ch.1 p.9
+Multigraphe	Avec boucle ou arêtes multiples	Ch.1 p.10
+Connexe	Tout sommet atteignable depuis tout autre	Ch.1 p.11
+Complet	Toutes paires de sommets adjacentes	Ch.1 p.12
+Voisins d'un sommet	Liste des sommets adjacents	Ch.1 p.19
+Chaque résultat est accompagné d'une justification textuelle (ex. : « non complet : arête C-D manquante »).
+F1.4 — Chaînes, chemins, cycles, circuits
+Fonction	Description	Référence
+Chemin entre deux sommets	Détection + affichage d'un chemin	Ch.1 pp.24–27
+Chaîne entre deux sommets	Équivalent non orienté	Ch.1 p.26
+Détection de cycle	Existence + exemple de cycle	Ch.1 p.28
+Détection de circuit	Existence + exemple (graphe orienté)	Ch.1 p.28
+F1.5 — Eulérien et hamiltonien
+Fonction	Méthode	Référence
+Chaîne/chemin eulérien	Condition de parité des degrés + connexité	Ch.1 pp.32–35
+Cycle/circuit eulérien	Tous degrés pairs + connexité	Ch.1 pp.32–35
+Chemin/circuit hamiltonien	Recherche par backtracking, limité à 12 sommets	Ch.1 pp.36–39
+Classification	Eulérien / semi-eulérien / hamiltonien	Ch.1 p.41
+Note de conception : la recherche hamiltonienne est un problème NP-complet. L'application applique une limite de 12 sommets (couvre tous les exercices du cours) avec un message explicite au-delà. Aucun algorithme de recherche hamiltonien n'est enseigné dans le cours ; l'outil est étiqueté « outil d'exploration ».
+F1.6 — Graphes valués
+Fonction	Description	Référence
+Poids d'un arc	Saisie et affichage	Ch.1 pp.44–45
+Longueur d'un chemin	Somme des poids	Ch.1 p.47 ; Ch.2 p.6
+Distance entre deux sommets	Plus courte chaîne	Ch.1 p.48
+4.2 Module M2 — Matrice d'adjacence
+Attribut	Spécification
+Description	Génération et affichage de la matrice d'adjacence M_G
+Définition	m_ij = 1 si (s_i,s_j) ∈ A, 0 sinon
+Non orienté	Matrice symétrique
+Orienté	Matrice non nécessairement symétrique
+Affichage	Grille avec en-têtes de sommets, cases 0/1
+Référence	Ch.1 pp.50–54
+4.3 Module M3 — Coloration des sommets
+F3.1 — Coloration
+Attribut	Spécification
+Description	Coloration propre d'un graphe
+Méthode	Backtracking exact, limité à 12 sommets
+Sortie	Affectation couleur par sommet, affichage sur le graphe
+Nombre chromatique	χ(G) calculé (minimum de couleurs)
+Ensembles stables	Affichage des classes de couleurs
+Référence	Ch.1 pp.64–71
+F3.2 — Application : planification d'examens
+Attribut	Spécification
+Description	Modélisation du graphe de conflits + coloration = planning
+Entrées	Liste d'examens, liste de conflits
+Sortie	Graphe de conflits + coloration + planning par période
+Exemple intégré	Exercice 3 (Ch.1 pp.73–77)
+Référence	Ch.1 pp.61–77
+4.4 Module M4 — Plus court chemin
+F4.1 — Algorithme de Dijkstra
+Attribut	Spécification
+Description	Plus court chemin depuis une source, poids non négatifs
+Entrées	Graphe orienté valué, sommet source, sommet destination
+Sorties	Distances d(v), prédécesseurs pred(v), tableau d'itérations, chemin final, coût
+Tableau d'itérations	Une ligne par itération : d(v) pour tous les sommets, sommet sélectionné, mises à jour de pred
+Contrôle	Pas à pas (suivant/précédent), lecture automatique, réinitialisation
+Validation	Rejet si poids négatif, avec message renvoyant à Bellman-Ford (Ch.2 p.29)
+Référence	Ch.2 pp.16–29
+F4.2 — Algorithme de Bellman-Ford
+Attribut	Spécification
+Description	Plus court chemin avec poids éventuellement négatifs
+Entrées	Graphe orienté valué, sommet source, sommet destination
+Sorties	Distances d(v), prédécesseurs, tableau d'itérations (|S|−1 passages + passage de détection), chemin final, coût
+Détection circuit négatif	Passage supplémentaire ; si une distance diminue → circuit négatif accessible
+Contrôle	Pas à pas, lecture automatique, réinitialisation
+Référence	Ch.2 pp.31–48
+F4.3 — Circuits négatifs
+Attribut	Spécification
+Description	Détection et explication des circuits de poids négatif
+Sortie	Existence, sommets du circuit, conséquence sur le coût
+Référence	Ch.2 pp.9–13
+4.5 Gestion des données locales (SQLite)
+Table	Rôle	Persistance
+saved_graphs	Graphes personnels de l'utilisateur	Locale
+computation_history	Historique des calculs (propriétés, matrices, tables d'itérations)	Locale
+graph_drafts	Sauvegarde automatique de l'éditeur	Locale
+session	Session utilisateur (token, expiration)	Locale
+app_settings	URL du serveur, préférences	Locale
+4.6 Authentification et collection partagée
+Fonction	Description
+Inscription	Email + mot de passe, hachage bcrypt côté serveur
+Connexion	JWT renvoyé, stocké en SecureStore + SQLite
+Session locale	L'app démarre connectée sans réseau (token valide localement)
+Publication	Envoi d'un graphe + nom d'auteur vers le serveur
+Parcours	Liste paginée des graphes publics
+Import	Copie d'un graphe public vers SQLite local
+________________________________________
+5. Spécifications non fonctionnelles
+Réf.	Exigence
+NF1 — Performance	Tout calcul polynomial s'exécute en < 100 ms sur un graphe de ≤ 20 sommets
+NF2 — Hors ligne	Toutes les fonctionnalités sauf authentification initiale et collection partagée fonctionnent sans réseau
+NF3 — Ergonomie	Interface en français, responsive, adaptée aux écrans de 5 à 7 pouces
+NF4 — Robustesse	Toute erreur de saisie ou de réseau produit un message explicite, jamais un plantage
+NF5 — Sécurité	Mots de passe hachés (bcrypt), JWT signé, token en SecureStore, HTTPS en production
+NF6 — Maintenabilité	Code modulaire, algorithmes isolés dans des modules testables
+NF7 — Compatibilité	Android 8+ ; iOS 13+ (si build disponible)
+NF8 — Limites documentées	Hamiltonian et coloration limités à 12 sommets, message explicite au-delà
+________________________________________
+6. Architecture technique
+6.1 Vue d'ensemble
+┌─────────────────────────────────────────────────────────┐
+│                  APPLICATION MOBILE (React Native)       │
+│                                                         │
+│  ┌──────────────┐  ┌──────────────┐  ┌───────────────┐  │
+│  │   Écrans UI  │  │  Algorithmes │  │  État (Zustand)│ │
+│  │  (Navigation)│  │  (JavaScript)│  │               │  │
+│  └──────┬───────┘  └──────┬───────┘  └───────┬───────┘  │
+│         │                 │                   │         │
+│         └─────────────────┼───────────────────┘         │
+│                           │                             │
+│                  ┌────────▼────────┐                     │
+│                  │  SQLite (local) │                     │
+│                  │  graphes,       │                     │
+│                  │  historique,    │                     │
+│                  │  session        │                     │
+│                  └────────┬────────┘                     │
+└───────────────────────────┼──────────────────────────────┘
+                            │  HTTPS / LAN
+                            │  (auth + collection uniquement)
+┌───────────────────────────▼──────────────────────────────┐
+│              SERVEUR (Express + PostgreSQL)               │
+│                                                         │
+│   /auth/register  /auth/login  /auth/me                  │
+│   /graphs (GET, POST)  /graphs/:id                       │
+│   /health                                                │
+│                                                         │
+│   PostgreSQL : users, graphs                             │
+│   (aucun calcul d'algorithme)                            │
+└──────────────────────────────────────────────────────────┘
+6.2 Répartition des responsabilités
+Couche	Responsabilité	Ne fait jamais
+React Native	UI, navigation, algorithmes, tables d'itérations	—
+SQLite	Graphes personnels, historique, brouillons, session, préférences	Ne stocke pas les données d'autres utilisateurs
+Express + PostgreSQL	Authentification, collection partagée de graphes	Ne calcule aucun algorithme, ne sert aucun code exécutable
+Réseau	Requêtes d'authentification, chargement de la collection	N'est jamais requis pour les fonctionnalités de calcul
+6.3 Justification architecturale
+Tous les calculs s'exécutent côté client car les algorithmes du cours sont polynomiaux (ou à exponentielle bornée sur ≤ 12 sommets) et se terminent en microsecondes ; les déporter ajouterait de la latence et briserait la capacité hors ligne. SQLite assure la persistance personnelle et le fonctionnement hors ligne. La couche Express/PostgreSQL n'existe que pour ce que l'appareil ne peut pas faire seul : l'authentification multi-utilisateurs et une collection partagée de graphes publiés par les utilisateurs. L'application est pleinement fonctionnelle hors ligne ; le serveur est une couche de collaboration, non une dépendance.
+6.4 Format canonique du graphe
+{
+  "directed": true,
+  "weighted": true,
+  "vertices": ["E", "B", "A", "C", "D", "S"],
+  "edges": [
+    { "from": "E", "to": "B", "weight": 1 },
+    { "from": "B", "to": "A", "weight": 2 }
+  ]
+}
+Ce format est l'unique contrat entre l'éditeur, les parseurs, les algorithmes, SQLite, le serveur et le visualiseur.
+6.5 Bibliothèques et outils
+Besoin	Outil	Justification
+Structure de graphe	graphology	Gestion fiable des sommets/arêtes, orienté/valué
+Visualisation	cytoscape (WebView)	Rendu, disposition, glisser-sélection
+Navigation	@react-navigation/native, stack, bottom-tabs	Exigé par le PDF
+État	zustand	Léger, adapté aux tables d'itérations
+SQLite	expo-sqlite	Standard Expo
+Sécurité token	expo-secure-store	Stockage chiffré
+Réseau	axios	Requêtes REST
+Serveur	express, pg, jsonwebtoken, bcrypt, cors	Standard
+Tests	jest	Tests unitaires des algorithmes
+Les algorithmes du cours (Dijkstra, Bellman-Ford, recherche hamiltonienne, coloration exacte) sont implémentés en interne. Les bibliothèques ne fournissent ni les tableaux d'itérations exigés par le cours, ni la traçabilité pédagogique requise.
+________________________________________
+7. Modèle de données
+7.1 SQLite (local)
+CREATE TABLE saved_graphs (
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  directed      INTEGER NOT NULL DEFAULT 0,
+  weighted      INTEGER NOT NULL DEFAULT 0,
+  vertices_json TEXT NOT NULL,
+  edges_json    TEXT NOT NULL,
+  source        TEXT NOT NULL DEFAULT 'local',  -- 'local' | 'gallery'
+  remote_id     TEXT,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+CREATE TABLE computation_history (
+  id                  TEXT PRIMARY KEY,
+  graph_id            TEXT,
+  graph_snapshot_json TEXT NOT NULL,
+  type                TEXT NOT NULL,   -- 'analyze' | 'dijkstra' | 'bellman_ford' | 'coloring' | ...
+  params_json         TEXT,
+  result_json         TEXT NOT NULL,
+  trace_json          TEXT,
+  created_at          TEXT NOT NULL
+);
+
+CREATE TABLE graph_drafts (
+  id            TEXT PRIMARY KEY,
+  graph_id      TEXT,
+  name          TEXT,
+  vertices_json TEXT NOT NULL,
+  edges_json    TEXT NOT NULL,
+  saved_at      TEXT NOT NULL
+);
+
+CREATE TABLE session (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  user_id    TEXT NOT NULL,
+  email      TEXT NOT NULL,
+  name       TEXT,
+  token      TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE app_settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+7.2 PostgreSQL (serveur)
+CREATE TABLE users (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE graphs (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  author_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  author_name   TEXT NOT NULL,
+  title         TEXT NOT NULL,
+  description   TEXT,
+  directed      BOOLEAN NOT NULL,
+  weighted      BOOLEAN NOT NULL,
+  vertices_json JSONB NOT NULL,
+  edges_json    JSONB NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_graphs_created ON graphs (created_at DESC);
+________________________________________
+8. Contrat de l'API REST
+Base : http://<ip>:3000/api
+8.1 Authentification
+Méthode	Route	Corps	Réponse
+POST	/auth/register	{email, password, name}	201 {token, user}
+POST	/auth/login	{email, password}	200 {token, user} / 401 INVALID_CREDENTIALS
+GET	/auth/me	— (Bearer)	200 {user} / 401
+8.2 Collection partagée
+Méthode	Route	Corps	Réponse
+GET	/graphs?limit=20&offset=0	—	200 {items:[{id,title,author_name,directed,weighted,vertices,edges,created_at}], total}
+GET	/graphs/:id	—	200 {graph} / 404
+POST	/graphs	{title, description, directed, weighted, vertices, edges} (Bearer)	201 {graph}
+GET	/health	—	200 {status, version, time}
+8.3 Codes d'erreur normalisés
+Code HTTP	Code métier	Cas
+400	INVALID_INPUT	Corps malformé, validation échouée
+401	UNAUTHORIZED	Token absent/expiré
+401	INVALID_CREDENTIALS	Login incorrect
+404	NOT_FOUND	Graphe inexistant
+409	EMAIL_TAKEN	Inscription sur email existant
+500	INTERNAL_ERROR	Erreur serveur
+________________________________________
+9. Spécifications des algorithmes (format des traces)
+9.1 Dijkstra — format du tableau d'itérations
+Chaque itération produit une ligne :
+{
+  "iteration": 2,
+  "selected": "A",
+  "d": { "E": 0, "B": 1, "A": 2, "C": 4, "D": 6, "S": null },
+  "pred": { "B": "E", "A": "B", "C": "A", "D": "A" },
+  "updates": ["d(A) ← 2 via B", "d(C) ← 4 via A", "d(D) ← 6 via A"]
+}
+(null représente +∞ dans le JSON.)
+Cas de test de référence (Ch.2 pp.19–26) : graphe E→S, résultat attendu E→B→C→D→S, coût 6, tableau conforme aux pp.20–25.
+9.2 Bellman-Ford — format du tableau d'itérations
+{
+  "iteration": 3,
+  "d": { "E": 0, "B": 2, "C": 0, "S": 3 },
+  "pred": { "B": "E", "C": "B", "S": "C" },
+  "updates": ["d(C) ← 0 via B (poids -2)"]
+}
+Cas de test de référence (Ch.2 pp.35–45) : graphe E→S avec arc négatif d(B,C) = −2, résultat E→B→C→S, coût 3.
+9.3 Règles communes
+•	Une ligne par itération, dans l'ordre chronologique.
+•	Les distances non atteintes sont null (affichées ∞).
+•	Les mises à jour de chaque itération sont listées explicitement.
+•	L'interface permet la navigation pas à pas dans les lignes.
+________________________________________
+10. Gestion des erreurs
+Scénario	Détection	Comportement
+Saisie invalide (sommet inexistant, matrice non carrée)	Validation client	Message inline sous le champ, blocage de la soumission
+Dijkstra sur poids négatif	Validation avant exécution	Message : « Dijkstra exige des poids non négatifs (Ch.2 p.29) — utilisez Bellman-Ford »
+Graphe > 12 sommets (hamiltonien/coloration)	Vérification de taille	Message explicite sur la limite, proposition de réduire le graphe
+Circuit négatif détecté	Passage supplémentaire Bellman-Ford	Rapport détaillé : sommets du circuit, conséquence sur le coût
+Réseau indisponible (auth/collection)	Interception axios	Bandeau « Hors ligne » ; les calculs et l'historique restent disponibles
+Serveur injoignable	Timeout + /health	Bandeau « Serveur indisponible » ; URL modifiable dans Paramètres
+Token expiré	Réponse 401	Redirection vers l'écran de connexion, session locale conservée
+Échec de publication	Réponse 4xx/5xx	Message d'erreur précis, brouillon conservé localement
+________________________________________
+11. Écrans de l'application
+#	Écran	Contenu	Références
+1	Authentification	Inscription, connexion, session locale	—
+2	Mes graphes	Liste des graphes locaux, création, import	M1
+3	Éditeur	Éditeur visuel + saisie textuelle + validation	M1, M2
+4	Analyse	Propriétés, degrés, matrice d'adjacence, eulérien/hamiltonien	M1, M2
+5	Plus court chemin	Choix Dijkstra/Bellman-Ford, tableau d'itérations, chemin final	M4
+6	Coloration	Coloration, nombre chromatique, planification d'examens	M3
+7	Collection	Graphes publics, import vers local	—
+8	Historique	Calculs passés, réouverture hors ligne	—
+9	Paramètres	URL serveur, session, à propos	—
+Navigation : pile d'authentification → onglets (Graphes, Collection, Historique, Paramètres) avec piles imbriquées (Graphes → Éditeur → Analyse → Plus court chemin / Coloration → Résultat).
+________________________________________
+12. Tests
+12.1 Matrice de tests (extraits du cours)
+#	Fonctionnalité	Entrée	Résultat attendu	Réf.
+T01	Degrés	Exercice 1	2, 3, 3, 3, 1 ; Δ = 3	Ch.1 p.57
+T02	Connexité	Exercice 1	Connexe	Ch.1 p.57
+T03	Cycle	Exercice 1	1-2-3-1	Ch.1 p.57
+T04	Matrice d'adjacence	Exercice 1	Matrice 5×5 fournie	Ch.1 p.57
+T05	Matrice orientée	Exercice 2	Matrice 4×4 fournie	Ch.1 p.59
+T06	Dijkstra	Graphe E→S	E→B→C→D→S, coût 6	Ch.2 pp.19–26
+T07	Dijkstra	Exercice A→C	A→E→D→B→C, coût 10	Ch.2 pp.27–28
+T08	Dijkstra	Poids négatif	Rejet avec message	Ch.2 p.29
+T09	Bellman-Ford	Graphe E→S (arc −2)	E→B→C→S, coût 3	Ch.2 pp.35–45
+T10	Bellman-Ford	Exercice A→G	A→B→D→F→G, coût 2	Ch.2 pp.46–48
+T11	Circuit négatif	Graphe avec circuit	Détection et rapport	Ch.2 pp.9–13
+T12	Coloration	Exercice 3	{C,G}, {I,M}, {D} — 3 périodes	Ch.1 pp.73–77
+T13	Coloration	Exemple K₄	χ(G) = 4	Ch.1 pp.67–68
+T14	Hors ligne	Mode avion	Calculs et historique fonctionnels	NF2
+12.2 Types de tests
+•	Tests unitaires (Jest) : chaque algorithme testé contre les cas du cours.
+•	Tests d'intégration : flux éditeur → analyse → historique.
+•	Tests manuels : mode avion, serveur indisponible, saisies invalides.
+•	Rapport de tests (Livrable 4) : table des cas, résultats, captures.
+________________________________________
+13. Organisation du travail
+13.1 Répartition des tâches (5 membres)
+Membre	Domaine principal	Tâches	Livrables individuels
+A	Auth, collection, socle	Auth serveur (JWT, bcrypt), schémas users/graphs, endpoints, écran Auth, écran Collection, navigation, Zustand	Serveur auth + collection, 2 écrans
+B	Éditeur, modèle, parseurs	graph/model.js, validate.js, parseurs liste/matrice, éditeur Cytoscape, écran Mes graphes	Éditeur + parseurs + validation
+C	Propriétés, matrices	Degrés, connexité, simple, complet, eulérien, hamiltonien (borné), matrice d'adjacence, écran Analyse	Algorithmes M1/M2 + tests
+D	Plus court chemin	Dijkstra + trace, Bellman-Ford + trace, détection circuit négatif, écran Plus court chemin, rendu tableau	Algorithmes M4 + tests
+E	Coloration, historique, intégration	Coloration exacte (bornée), planification examens, écran Coloration, écran Historique, SQLite (repositories), tests d'intégration, documentation	Algorithmes M3 + SQLite + doc
+13.2 Jalons (6–8 semaines)
+Semaine	Objectif	Livrable
+1	Cahier des charges, schémas, dépôt, modèle de graphe + validation	Livrable 1
+2	SQLite (repositories), auth serveur, écran Auth, éditeur (squelette)	—
+3	Propriétés M1 + matrice, écran Analyse	—
+4	Dijkstra + tableau, écran Plus court chemin	—
+5	Bellman-Ford + tableau, circuit négatif, coloration	—
+6	Collection, historique, intégration, gestion des erreurs	—
+7	Tests complets, mode avion, corrections	Livrable 4
+8	Documentation utilisateur + technique, présentation	Livrables 3 et 5
+13.3 Suivi
+•	Dépôt GitHub avec branches par membre et commits réguliers.
+•	Réunions hebdomadaires + comptes-rendus versionnés.
+•	Fiche récapitulative des tâches par étudiant remise avec le projet.
+________________________________________
+14. Livrables
+#	Livrable	Contenu
+1	Cahier des charges	Ce document
+2	Dépôt GitHub	Code client + serveur, README, historique
+

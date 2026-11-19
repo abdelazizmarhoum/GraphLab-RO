@@ -1,15 +1,17 @@
 {
   "expo": {
-    "name": "Test",
-    "slug": "Test",
+    "name": "GraphLab RO",
+    "slug": "graphlab-ro",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.graphlab.ro"
     },
     "android": {
+      "package": "com.graphlab.ro",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -19,6 +21,11 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-status-bar"
+    ]
   }
 }
