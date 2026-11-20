@@ -63,7 +63,12 @@ router.get('/:id', async (req, res) => {
 router.post('/', verifyToken, async (req, res) => {
   const { title, description, directed, weighted, vertices, edges } = req.body;
 
-  if (!title || directed === undefined || weighted === undefined || !vertices || !edges) {
+  if (typeof title !== 'string'
+    || title.trim() === ''
+    || directed === undefined
+    || weighted === undefined
+    || !vertices
+    || !edges) {
     return res.status(400).json({
       code: 'INVALID_INPUT',
       message: 'Les champs title, directed, weighted, vertices et edges sont obligatoires.',
@@ -77,6 +82,36 @@ router.post('/', verifyToken, async (req, res) => {
     });
   }
 
+  if (new Set(vertices).size !== vertices.length
+    || vertices.some((vertex) => typeof vertex !== 'string' || vertex.trim() === '')) {
+    return res.status(400).json({
+      code: 'INVALID_INPUT',
+      message: 'vertices doit contenir des identifiants uniques et non vides.',
+    });
+  }
+
+  const vertexSet = new Set(vertices);
+  for (let index = 0; index < edges.length; index += 1) {
+    const edge = edges[index];
+    if (!edge
+      || typeof edge !== 'object'
+      || !vertexSet.has(edge.from)
+      || !vertexSet.has(edge.to)) {
+      return res.status(400).json({
+        code: 'INVALID_INPUT',
+        message: `L’arête ${index + 1} référence un sommet inconnu.`,
+      });
+    }
+    if (Boolean(weighted)
+      && (typeof edge.weight !== 'number'
+        || !Number.isFinite(edge.weight))) {
+      return res.status(400).json({
+        code: 'INVALID_INPUT',
+        message: `L’arête ${index + 1} doit avoir un poids numérique.`,
+      });
+    }
+  }
+
   try {
     const result = await pool.query(
       `INSERT INTO graphs (author_id, author_name, title, description, directed, weighted, vertices_json, edges_json)
@@ -86,7 +121,7 @@ router.post('/', verifyToken, async (req, res) => {
       [
         req.user.id,
         req.user.name,
-        title,
+        title.trim(),
         description ?? null,
         Boolean(directed),
         Boolean(weighted),

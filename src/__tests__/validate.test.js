@@ -12,6 +12,25 @@ import {
 // ── validateGraph ────────────────────────────────────────────────────────────
 
 describe('validateGraph — structure', () => {
+  test('accepts a publishable named graph payload', () => {
+    const result = validateGraph({
+      directed: true,
+      weighted: true,
+      vertices: ['A', 'B'],
+      edges: [{ from: 'A', to: 'B', weight: 4 }],
+    });
+    expect(result.valid).toBe(true);
+  });
+
+  test('rejects a publishable payload with a missing edge weight', () => {
+    const result = validateGraph({
+      directed: true,
+      weighted: true,
+      vertices: ['A', 'B'],
+      edges: [{ from: 'A', to: 'B', weight: null }],
+    });
+    expect(result.valid).toBe(false);
+  });
   test('accepte un graphe vide valide', () => {
     const result = validateGraph({ directed: false, weighted: false, vertices: [], edges: [] });
     expect(result.valid).toBe(true);

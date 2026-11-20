@@ -328,6 +328,10 @@ additionner les poids ni les remplacer par les poids.
 
 ## 7. Publication des graphes dans la collection
 
+**Statut : corrigé dans le code.** La publication valide le graphe côté client
+avant l'envoi, conserve l'état local, protège les doublons et traduit les
+principales erreurs API. Le serveur valide aussi le titre, les sommets et les poids.
+
 ### Diagnostic
 
 Le client sait publier via `graphsAPI.publish()` vers `POST /api/graphs`. Le

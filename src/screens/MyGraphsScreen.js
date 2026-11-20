@@ -20,6 +20,7 @@ import {
   markGraphPublicationFailed,
 } from '../db/graphRepository';
 import { graphsAPI } from '../utils/api';
+import { validateGraph } from '../graph/validate';
 
 export default function MyGraphsScreen({ navigation }) {
   const db         = useSQLiteContext();
@@ -93,6 +94,23 @@ export default function MyGraphsScreen({ navigation }) {
     }
     if (publishingId) return;
 
+    const validation = validateGraph({
+      directed: item.directed,
+      weighted: item.weighted,
+      vertices: item.vertices,
+      edges: item.edges,
+    });
+    if (!item.name.trim() || !validation.valid) {
+      Alert.alert(
+        'Graphe invalide',
+        [
+          !item.name.trim() ? 'Le graphe doit avoir un nom.' : null,
+          ...validation.errors,
+        ].filter(Boolean).join('\n')
+      );
+      return;
+    }
+
     setPublishingId(item.id);
     try {
       await markGraphPublishing(db, item.id);
@@ -109,7 +127,18 @@ export default function MyGraphsScreen({ navigation }) {
     } catch (error) {
       await markGraphPublicationFailed(db, item.id).catch(() => {});
       await loadList();
-      const message = error.response?.data?.message || error.message;
+      const status = error.response?.status;
+      const code = error.response?.data?.code;
+      let message = error.response?.data?.message || error.message;
+      if (status === 401 || code === 'UNAUTHORIZED') {
+        message = 'Votre session a expiré. Reconnectez-vous avant de publier.';
+      } else if (code === 'INVALID_INPUT' || status === 400) {
+        message = 'Le graphe envoyé est invalide. Vérifiez son nom, ses sommets et ses poids.';
+      } else if (status >= 500 || code === 'INTERNAL_ERROR') {
+        message = 'Le serveur rencontre une erreur. Le graphe reste enregistré localement.';
+      } else if (!error.response) {
+        message = 'Serveur inaccessible. Vérifiez la connexion et l’URL du serveur.';
+      }
       Alert.alert('Publication impossible', message);
     } finally {
       setPublishingId(null);
@@ -173,7 +202,7 @@ export default function MyGraphsScreen({ navigation }) {
                   (item.remoteId || publishingId === item.id) && styles.publishBtnDisabled,
                 ]}
                 onPress={() => handlePublish(item)}
-                disabled={publishingId === item.id}
+                disabled={Boolean(item.remoteId) || publishingId === item.id}
               >
                 <Text style={styles.publishText}>
                   {publishingId === item.id
