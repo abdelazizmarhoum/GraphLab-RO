@@ -16,6 +16,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { analyzeGraph, findPath } from '../algorithms/properties';
 import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
+import useAuthStore from '../store/authStore';
 
 function PropertyRow({ label, value, detail }) {
   return (
@@ -52,6 +53,7 @@ export default function AnalyseScreen() {
   const db = useSQLiteContext();
   const graph = useGraphStore((state) => state.graph);
   const savedId = useGraphStore((state) => state.savedId);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const [pathStart, setPathStart] = React.useState('');
   const [pathEnd, setPathEnd] = React.useState('');
   const result = useMemo(() => analyzeGraph(graph), [graph]);
@@ -67,6 +69,7 @@ export default function AnalyseScreen() {
       try {
         await saveHistory(db, {
           graphId: savedId,
+          userId,
           graph,
           type: 'analyze',
           result,
@@ -85,7 +88,7 @@ export default function AnalyseScreen() {
     return () => {
       active = false;
     };
-  }, [db, graph, result, savedId]);
+  }, [db, graph, result, savedId, userId]);
 
   const eulerianLabel = result.eulerian.type === 'eulerian'
     ? 'Eulérien'

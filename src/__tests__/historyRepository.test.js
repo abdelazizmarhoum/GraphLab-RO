@@ -8,15 +8,21 @@ function makeHistoryDb() {
       rows.push({
         id: params[0],
         graph_id: params[1],
-        graph_snapshot_json: params[2],
-        type: params[3],
-        params_json: params[4],
-        result_json: params[5],
-        trace_json: params[6],
-        created_at: params[7],
+        user_id: params[2],
+        graph_snapshot_json: params[3],
+        type: params[4],
+        params_json: params[5],
+        result_json: params[6],
+        trace_json: params[7],
+        created_at: params[8],
       });
     }),
-    getAllAsync: jest.fn(async () => rows),
+    getAllAsync: jest.fn(async (sql, params = []) => {
+      if (sql.includes('WHERE user_id = ?')) {
+        return rows.filter((row) => row.user_id === params[0]).slice(0, params[1]);
+      }
+      return [...rows].slice(0, params[0] ?? rows.length);
+    }),
   };
 }
 
@@ -33,6 +39,7 @@ test('un résultat et sa trace sont relus depuis SQLite', async () => {
 
   await saveHistory(db, {
     graphId: 'graph-1',
+    userId: 'user-a',
     graph,
     type: 'dijkstra',
     params: { source: 'A', destination: 'B' },
@@ -40,10 +47,40 @@ test('un résultat et sa trace sont relus depuis SQLite', async () => {
     trace,
   });
 
-  const history = await getHistory(db);
+  const history = await getHistory(db, 'user-a');
   expect(history).toHaveLength(1);
   expect(history[0].graph).toEqual(graph);
   expect(history[0].result).toEqual(result);
   expect(history[0].trace).toEqual(trace);
   expect(history[0].params).toEqual({ source: 'A', destination: 'B' });
+});
+
+test('ne retourne pas les résultats d’un autre utilisateur', async () => {
+  const db = makeHistoryDb();
+  const graph = {
+    directed: false,
+    weighted: false,
+    vertices: ['A'],
+    edges: [],
+  };
+
+  await saveHistory(db, {
+    graphId: null,
+    userId: 'user-a',
+    graph,
+    type: 'analyze',
+    result: { order: 1 },
+  });
+  await saveHistory(db, {
+    graphId: null,
+    userId: 'user-b',
+    graph,
+    type: 'analyze',
+    result: { order: 1 },
+  });
+
+  expect(await getHistory(db, 'user-a')).toHaveLength(1);
+  expect((await getHistory(db, 'user-a'))[0].userId).toBe('user-a');
+  expect(await getHistory(db, 'user-b')).toHaveLength(1);
+  expect((await getHistory(db, 'user-b'))[0].userId).toBe('user-b');
 });

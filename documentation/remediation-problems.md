@@ -5,6 +5,9 @@ de compréhension liées au fonctionnement attendu. Aucun correctif n'est appliq
 dans ce document : il sert de plan précis pour une prochaine passe
 d'implémentation.
 
+**Statut du problème 1 : corrigé dans le code.** Il reste à exécuter les migrations
+SQLite au démarrage de l'application sur les appareils existants.
+
 ## 1. Historique visible entre utilisateurs
 
 ### Diagnostic

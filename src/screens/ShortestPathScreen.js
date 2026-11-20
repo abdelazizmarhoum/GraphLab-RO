@@ -20,6 +20,7 @@ import { dijkstra } from '../algorithms/dijkstra';
 import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
 import useShortestPathStore from '../store/shortestPathStore';
+import useAuthStore from '../store/authStore';
 
 function ActionButton({ label, onPress, disabled }) {
   return (
@@ -85,6 +86,7 @@ export default function ShortestPathScreen() {
   const db = useSQLiteContext();
   const graph = useGraphStore((state) => state.graph);
   const graphId = useGraphStore((state) => state.savedId);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const algorithm = useShortestPathStore((state) => state.algorithm);
   const storedSource = useShortestPathStore((state) => state.source);
   const storedDestination = useShortestPathStore((state) => state.destination);
@@ -138,6 +140,7 @@ export default function ShortestPathScreen() {
 
     saveHistory(db, {
       graphId,
+      userId,
       graph,
       type: algorithm,
       params: { source, destination },

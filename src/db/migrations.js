@@ -61,6 +61,7 @@ export async function runMigrations(db) {
     CREATE TABLE IF NOT EXISTS computation_history (
       id                  TEXT PRIMARY KEY,
       graph_id            TEXT,
+      user_id             TEXT,
       graph_snapshot_json TEXT NOT NULL,
       type                TEXT NOT NULL,
       params_json         TEXT,
@@ -68,6 +69,18 @@ export async function runMigrations(db) {
       trace_json          TEXT,
       created_at          TEXT NOT NULL
     );
+  `);
+
+  const historyColumns = await db.getAllAsync('PRAGMA table_info(computation_history)');
+  const historyColumnNames = new Set(historyColumns.map((column) => column.name));
+  if (!historyColumnNames.has('user_id')) {
+    await db.execAsync(
+      'ALTER TABLE computation_history ADD COLUMN user_id TEXT;'
+    );
+  }
+  await db.execAsync(`
+    CREATE INDEX IF NOT EXISTS idx_computation_history_user_created
+    ON computation_history (user_id, created_at DESC);
   `);
 
   // ── graph_drafts ──────────────────────────────────────────────────────────

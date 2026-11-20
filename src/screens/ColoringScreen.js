@@ -18,6 +18,7 @@ import GraphCanvas from '../components/GraphCanvas';
 import { colorGraph, scheduleExams } from '../algorithms/coloring';
 import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
+import useAuthStore from '../store/authStore';
 
 const TABS = {
   COLORING: 'coloring',
@@ -69,6 +70,7 @@ export default function ColoringScreen() {
   const db = useSQLiteContext();
   const graph = useGraphStore((state) => state.graph);
   const graphId = useGraphStore((state) => state.savedId);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const canvasRef = useRef(null);
   const [activeTab, setActiveTab] = useState(TABS.COLORING);
   const [coloringResult, setColoringResult] = useState(null);
@@ -92,6 +94,7 @@ export default function ColoringScreen() {
   function persistResult(type, result) {
     saveHistory(db, {
       graphId,
+      userId,
       graph: result.graph || graph,
       type,
       result,

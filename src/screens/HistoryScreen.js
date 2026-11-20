@@ -19,6 +19,7 @@ import { useFocusEffect } from '@react-navigation/native';
 
 import { getHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
+import useAuthStore from '../store/authStore';
 
 const TYPE_LABELS = {
   analyze: 'Analyse',
@@ -53,6 +54,7 @@ function resultSummary(item) {
 
 export default function HistoryScreen({ navigation }) {
   const db = useSQLiteContext();
+  const userId = useAuthStore((state) => state.user?.id ?? null);
   const loadGraph = useGraphStore((state) => state.loadGraph);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -61,13 +63,13 @@ export default function HistoryScreen({ navigation }) {
   const loadHistory = useCallback(async () => {
     setLoading(true);
     try {
-      setItems(await getHistory(db));
+      setItems(await getHistory(db, userId));
     } catch (error) {
       Alert.alert('Erreur', `Impossible de charger l'historique : ${error.message}`);
     } finally {
       setLoading(false);
     }
-  }, [db]);
+  }, [db, userId]);
 
   useFocusEffect(useCallback(() => {
     loadHistory();
