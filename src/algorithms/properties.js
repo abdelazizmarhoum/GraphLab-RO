@@ -358,15 +358,39 @@ export function buildAdjacencyMatrix(graph) {
   const matrix = graph.vertices.map(() => graph.vertices.map(() => 0));
   const indices = new Map(graph.vertices.map((vertex, index) => [vertex, index]));
 
+  graph.edges.forEach(({ from, to }) => {
+    const fromIndex = indices.get(from);
+    const toIndex = indices.get(to);
+    if (fromIndex === undefined || toIndex === undefined) return;
+
+    matrix[fromIndex][toIndex] = 1;
+    if (!graph.directed && fromIndex !== toIndex) {
+      matrix[toIndex][fromIndex] = 1;
+    }
+  });
+
+  return { vertices: [...graph.vertices], matrix };
+}
+
+export function buildWeightMatrix(graph) {
+  const matrix = graph.vertices.map(() => graph.vertices.map(() => null));
+  const indices = new Map(graph.vertices.map((vertex, index) => [vertex, index]));
+
   graph.edges.forEach(({ from, to, weight }) => {
     const fromIndex = indices.get(from);
     const toIndex = indices.get(to);
     if (fromIndex === undefined || toIndex === undefined) return;
 
-    const value = graph.weighted ? (weight ?? 0) : 1;
-    matrix[fromIndex][toIndex] += value;
-    if (!graph.directed && fromIndex !== toIndex) {
-      matrix[toIndex][fromIndex] += value;
+    const value = Number.isFinite(weight) ? weight : null;
+    if (value === null) return;
+    if (matrix[fromIndex][toIndex] === null
+      || value < matrix[fromIndex][toIndex]) {
+      matrix[fromIndex][toIndex] = value;
+    }
+    if (!graph.directed && fromIndex !== toIndex
+      && (matrix[toIndex][fromIndex] === null
+        || value < matrix[toIndex][fromIndex])) {
+      matrix[toIndex][fromIndex] = value;
     }
   });
 
@@ -379,6 +403,7 @@ export function analyzeGraph(graph) {
   const eulerian = classifyEulerian(graph, degrees);
   const hamiltonian = classifyHamiltonian(graph);
   const matrix = buildAdjacencyMatrix(graph);
+  const weightMatrix = graph.weighted ? buildWeightMatrix(graph) : null;
   const simple = isSimpleGraph(graph);
   const connected = isConnectedGraph(graph);
   const complete = isCompleteGraph(graph);
@@ -400,6 +425,7 @@ export function analyzeGraph(graph) {
       graph.vertices.map((vertex) => [vertex, neighborsOf(graph, vertex)])
     ),
     matrix,
+    weightMatrix,
     justifications: {
       simple: simple
         ? 'Aucune boucle ni arête multiple détectée.'

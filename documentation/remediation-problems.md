@@ -280,6 +280,10 @@ résultat
 
 ## 6. Matrice d'adjacence 0/1
 
+**Statut : corrigé dans le code.** La matrice d'adjacence affiche désormais 0/1
+quel que soit le type valué du graphe. Les poids sont affichés séparément dans
+une matrice des poids.
+
 ### Diagnostic
 
 `buildAdjacencyMatrix()` dans `src/algorithms/properties.js` fait actuellement :

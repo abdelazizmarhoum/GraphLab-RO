@@ -222,7 +222,7 @@ export default function AnalyseScreen() {
         )}
       </Section>
 
-      <Section title="Matrice d'adjacence">
+      <Section title="Matrice d'adjacence (0/1)">
         <ScrollView horizontal showsHorizontalScrollIndicator>
           <View>
             <View style={styles.matrixRow}>
@@ -251,6 +251,37 @@ export default function AnalyseScreen() {
           </View>
         </ScrollView>
       </Section>
+      {result.weightMatrix ? (
+        <Section title="Matrice des poids">
+          <ScrollView horizontal showsHorizontalScrollIndicator>
+            <View>
+              <View style={styles.matrixRow}>
+                <Text style={[styles.matrixCell, styles.matrixHeader]}> </Text>
+                {result.weightMatrix.vertices.map((vertex) => (
+                  <Text key={vertex} style={[styles.matrixCell, styles.matrixHeader]}>
+                    {vertex}
+                  </Text>
+                ))}
+              </View>
+              {result.weightMatrix.matrix.map((row, rowIndex) => (
+                <View key={result.weightMatrix.vertices[rowIndex]} style={styles.matrixRow}>
+                  <Text style={[styles.matrixCell, styles.matrixHeader]}>
+                    {result.weightMatrix.vertices[rowIndex]}
+                  </Text>
+                  {row.map((value, columnIndex) => (
+                    <Text
+                      key={`${rowIndex}-${columnIndex}`}
+                      style={styles.matrixCell}
+                    >
+                      {value === null ? '∞' : value}
+                    </Text>
+                  ))}
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+        </Section>
+      ) : null}
     </ScrollView>
   );
 }

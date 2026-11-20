@@ -1,6 +1,7 @@
 import {
   analyzeGraph,
   buildAdjacencyMatrix,
+  buildWeightMatrix,
   calculateDegrees,
   classifyEulerian,
   classifyHamiltonian,
@@ -76,7 +77,7 @@ describe('graph properties', () => {
     expect(classifyEulerian(graph).isEulerian).toBe(true);
   });
 
-  test('generates a weighted matrix without duplicating undirected edges', () => {
+  test('generates a 0/1 weighted adjacency matrix without duplicating undirected edges', () => {
     const graph = {
       directed: false,
       weighted: true,
@@ -86,8 +87,31 @@ describe('graph properties', () => {
 
     expect(buildAdjacencyMatrix(graph)).toEqual({
       vertices: ['A', 'B'],
-      matrix: [[0, 4], [4, 0]],
+      matrix: [[0, 1], [1, 0]],
     });
+  });
+
+  test('generates separate directed adjacency and weight matrices', () => {
+    const graph = {
+      directed: true,
+      weighted: true,
+      vertices: ['A', 'B'],
+      edges: [{ from: 'A', to: 'B', weight: 4 }],
+    };
+
+    expect(buildAdjacencyMatrix(graph).matrix).toEqual([[0, 1], [0, 0]]);
+    expect(buildWeightMatrix(graph).matrix).toEqual([[null, 4], [null, null]]);
+  });
+
+  test('keeps a loop as one adjacency entry on the diagonal', () => {
+    const graph = {
+      directed: false,
+      weighted: true,
+      vertices: ['A'],
+      edges: [{ from: 'A', to: 'A', weight: 12 }],
+    };
+
+    expect(buildAdjacencyMatrix(graph).matrix).toEqual([[1]]);
   });
 
   test('classifies Eulerian and Hamiltonian graphs', () => {
