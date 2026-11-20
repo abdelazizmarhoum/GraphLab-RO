@@ -12,6 +12,9 @@ import {
   saveDraft,
   loadDraft,
   clearDraft,
+  markGraphPublishing,
+  markGraphPublished,
+  markGraphPublicationFailed,
 } from '../db/graphRepository';
 
 // ── Mock DB SQLite ────────────────────────────────────────────────────────────
@@ -22,6 +25,24 @@ function makeMockDb() {
     _tables: tables,
 
     runAsync: jest.fn(async (sql, params) => {
+      if (sql.includes('publication_status =')) {
+        if (sql.includes("'publishing'")) {
+          const id = params[1];
+          const row = tables.saved_graphs.find((item) => item.id === id);
+          if (row) row.publication_status = 'publishing';
+        } else if (sql.includes("'publication_failed'")) {
+          const id = params[1];
+          const row = tables.saved_graphs.find((item) => item.id === id);
+          if (row) row.publication_status = 'publication_failed';
+        } else if (sql.includes('publication_status =')) {
+          const id = params[2];
+          const row = tables.saved_graphs.find((item) => item.id === id);
+          if (row) {
+            row.remote_id = params[0];
+            row.publication_status = 'published';
+          }
+        }
+      }
       // INSERT saved_graphs
       if (sql.includes('INSERT INTO saved_graphs')) {
         tables.saved_graphs.push({
@@ -185,6 +206,30 @@ describe('deleteGraph', () => {
     const created = await createGraph(db, { name: 'À supprimer', directed: false, weighted: false, vertices: [], edges: [] });
     await deleteGraph(db, created.id);
     expect(db._tables.saved_graphs).toHaveLength(0);
+  });
+});
+
+describe('publication state', () => {
+  test('track publishing, published and failed states locally', async () => {
+    const db = makeMockDb();
+    const created = await createGraph(db, {
+      name: 'Publication',
+      directed: false,
+      weighted: false,
+      vertices: ['A'],
+      edges: [],
+    });
+
+    await markGraphPublishing(db, created.id);
+    expect(db._tables.saved_graphs[0].publication_status).toBe('publishing');
+
+    await markGraphPublished(db, created.id, 'remote-123');
+    expect(db._tables.saved_graphs[0].source).toBe('local');
+    expect(db._tables.saved_graphs[0].remote_id).toBe('remote-123');
+    expect(db._tables.saved_graphs[0].publication_status).toBe('published');
+
+    await markGraphPublicationFailed(db, created.id);
+    expect(db._tables.saved_graphs[0].publication_status).toBe('publication_failed');
   });
 });
 

@@ -15,7 +15,7 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { useFocusEffect } from '@react-navigation/native';
 
-import { createGraph } from '../db/graphRepository';
+import { createGraph, getAllGraphs } from '../db/graphRepository';
 import { graphsAPI, healthAPI } from '../utils/api';
 
 const PAGE_SIZE = 20;
@@ -64,6 +64,11 @@ export default function CollectionScreen() {
 
   async function importGraph(item) {
     try {
+      const localGraphs = await getAllGraphs(db);
+      if (localGraphs.some((graph) => graph.remoteId === item.id)) {
+        Alert.alert('Déjà importé', 'Ce graphe existe déjà dans Mes Graphes.');
+        return;
+      }
       await createGraph(db, {
         name: item.title,
         directed: item.directed,
@@ -101,7 +106,15 @@ export default function CollectionScreen() {
         }}
         onEndReachedThreshold={0.4}
         ListFooterComponent={loadingMore ? <ActivityIndicator color="#1a56db" /> : null}
-        ListEmptyComponent={<Text style={styles.emptyText}>Aucun graphe dans la collection.</Text>}
+        ListEmptyComponent={(
+          <View style={styles.empty}>
+            <Text style={styles.emptyTitle}>Aucun graphe publié</Text>
+            <Text style={styles.emptyText}>
+              Les graphes locaux restent dans Mes Graphes. Utilisez le bouton
+              Publier pour créer une copie publique dans cette collection.
+            </Text>
+          </View>
+        )}
         renderItem={({ item }) => (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>{item.title}</Text>
@@ -131,6 +144,8 @@ const styles = StyleSheet.create({
   cardMeta: { color: '#6b7280', fontSize: 13, marginTop: 5 },
   importButton: { alignItems: 'center', borderColor: '#1a56db', borderRadius: 8, borderWidth: 1, marginTop: 12, padding: 9 },
   importText: { color: '#1a56db', fontSize: 13, fontWeight: '700' },
-  emptyText: { color: '#9ca3af', marginTop: 32, textAlign: 'center' },
+  emptyText: { color: '#9ca3af', lineHeight: 18, marginTop: 8, textAlign: 'center' },
+  empty: { alignItems: 'center', marginTop: 32, paddingHorizontal: 24 },
+  emptyTitle: { color: '#374151', fontSize: 16, fontWeight: '700' },
   errorText: { color: '#b45309', fontSize: 13, marginHorizontal: 16, marginBottom: 8 },
 });

@@ -8,6 +8,10 @@ d'implémentation.
 **Statut du problème 1 : corrigé dans le code.** Il reste à exécuter les migrations
 SQLite au démarrage de l'application sur les appareils existants.
 
+**Statut du problème 2 : corrigé dans le code.** Le graphe local reste local,
+l'état de publication est suivi séparément et la collection ne se remplit que
+lorsqu'un graphe est publié par API.
+
 ## 1. Historique visible entre utilisateurs
 
 ### Diagnostic

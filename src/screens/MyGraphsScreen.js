@@ -12,7 +12,13 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useFocusEffect } from '@react-navigation/native';
 
 import useGraphStore from '../store/graphStore';
-import { getAllGraphs, deleteGraph } from '../db/graphRepository';
+import {
+  getAllGraphs,
+  deleteGraph,
+  markGraphPublishing,
+  markGraphPublished,
+  markGraphPublicationFailed,
+} from '../db/graphRepository';
 import { graphsAPI } from '../utils/api';
 
 export default function MyGraphsScreen({ navigation }) {
@@ -22,6 +28,7 @@ export default function MyGraphsScreen({ navigation }) {
 
   const [graphs, setGraphs]   = useState([]);
   const [loading, setLoading] = useState(true);
+  const [publishingId, setPublishingId] = useState(null);
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -80,18 +87,32 @@ export default function MyGraphsScreen({ navigation }) {
   }
 
   async function handlePublish(item) {
+    if (item.remoteId) {
+      Alert.alert('Déjà publié', 'Une copie publique de ce graphe existe déjà.');
+      return;
+    }
+    if (publishingId) return;
+
+    setPublishingId(item.id);
     try {
-      await graphsAPI.publish({
+      await markGraphPublishing(db, item.id);
+      const { data } = await graphsAPI.publish({
         title: item.name,
         directed: item.directed,
         weighted: item.weighted,
         vertices: item.vertices,
         edges: item.edges,
       });
+      await markGraphPublished(db, item.id, data.graph.id);
+      await loadList();
       Alert.alert('Publié', 'Le graphe est disponible dans la collection partagée.');
     } catch (error) {
+      await markGraphPublicationFailed(db, item.id).catch(() => {});
+      await loadList();
       const message = error.response?.data?.message || error.message;
       Alert.alert('Publication impossible', message);
+    } finally {
+      setPublishingId(null);
     }
   }
 
@@ -146,8 +167,23 @@ export default function MyGraphsScreen({ navigation }) {
               <Text style={styles.cardDate}>{formatDate(item.updatedAt)}</Text>
             </View>
             <View style={styles.cardActions}>
-              <TouchableOpacity style={styles.publishBtn} onPress={() => handlePublish(item)}>
-                <Text style={styles.publishText}>Publier</Text>
+              <TouchableOpacity
+                style={[
+                  styles.publishBtn,
+                  (item.remoteId || publishingId === item.id) && styles.publishBtnDisabled,
+                ]}
+                onPress={() => handlePublish(item)}
+                disabled={publishingId === item.id}
+              >
+                <Text style={styles.publishText}>
+                  {publishingId === item.id
+                    ? 'Publication...'
+                    : item.remoteId
+                      ? 'Publié'
+                      : item.publicationStatus === 'publication_failed'
+                        ? 'Réessayer'
+                        : 'Publier'}
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.deleteBtn}
@@ -209,6 +245,7 @@ const styles = StyleSheet.create({
   cardDate:  { fontSize: 11, color: '#9ca3af' },
   cardActions: { alignItems: 'flex-end', gap: 8 },
   publishBtn: { backgroundColor: '#eff6ff', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5 },
+  publishBtnDisabled: { backgroundColor: '#e5e7eb' },
   publishText: { color: '#1a56db', fontSize: 11, fontWeight: '700' },
   deleteBtn: { padding: 6 },
   deleteBtnText: { fontSize: 18 },

@@ -50,10 +50,19 @@ export async function runMigrations(db) {
       edges_json    TEXT NOT NULL,
       source        TEXT NOT NULL DEFAULT 'local',
       remote_id     TEXT,
+      publication_status TEXT NOT NULL DEFAULT 'local',
       created_at    TEXT NOT NULL,
       updated_at    TEXT NOT NULL
     );
   `);
+
+  const savedGraphColumns = await db.getAllAsync('PRAGMA table_info(saved_graphs)');
+  const savedGraphColumnNames = new Set(savedGraphColumns.map((column) => column.name));
+  if (!savedGraphColumnNames.has('publication_status')) {
+    await db.execAsync(
+      "ALTER TABLE saved_graphs ADD COLUMN publication_status TEXT NOT NULL DEFAULT 'local';"
+    );
+  }
 
   // ── computation_history ───────────────────────────────────────────────────
   // type : 'analyze' | 'dijkstra' | 'bellman_ford' | 'coloring' | 'matrix'

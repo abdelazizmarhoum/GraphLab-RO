@@ -22,6 +22,7 @@ function rowToGraph(row) {
     edges:     JSON.parse(row.edges_json),
     source:    row.source,
     remoteId:  row.remote_id ?? null,
+    publicationStatus: row.publication_status ?? 'local',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -80,7 +81,19 @@ export async function createGraph(db, { name, directed, weighted, vertices, edge
     ]
   );
 
-  return { id, name, directed, weighted, vertices, edges, source, remoteId, createdAt: now, updatedAt: now };
+  return {
+    id,
+    name,
+    directed,
+    weighted,
+    vertices,
+    edges,
+    source,
+    remoteId,
+    publicationStatus: source === 'remote' ? 'published' : 'local',
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 /**
@@ -115,6 +128,29 @@ export async function updateGraph(db, id, { name, directed, weighted, vertices, 
  */
 export async function deleteGraph(db, id) {
   await db.runAsync('DELETE FROM saved_graphs WHERE id = ?', [id]);
+}
+
+export async function markGraphPublishing(db, id) {
+  await db.runAsync(
+    "UPDATE saved_graphs SET publication_status = 'publishing', updated_at = ? WHERE id = ?",
+    [new Date().toISOString(), id]
+  );
+}
+
+export async function markGraphPublished(db, id, remoteId) {
+  await db.runAsync(
+    `UPDATE saved_graphs
+     SET remote_id = ?, publication_status = 'published', updated_at = ?
+     WHERE id = ?`,
+    [remoteId, new Date().toISOString(), id]
+  );
+}
+
+export async function markGraphPublicationFailed(db, id) {
+  await db.runAsync(
+    "UPDATE saved_graphs SET publication_status = 'publication_failed', updated_at = ? WHERE id = ?",
+    [new Date().toISOString(), id]
+  );
 }
 
 // ── Brouillons ────────────────────────────────────────────────────────────────
