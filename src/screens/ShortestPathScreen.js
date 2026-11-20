@@ -173,7 +173,7 @@ export default function ShortestPathScreen() {
 
       <View style={styles.warning}>
         <Text style={styles.warningText}>
-          Le graphe doit être orienté et valué pour exécuter ces algorithmes.
+          Le graphe doit être valué. Les graphes orientés et non orientés sont acceptés.
         </Text>
       </View>
 

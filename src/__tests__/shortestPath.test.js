@@ -41,6 +41,54 @@ describe('dijkstra', () => {
     expect(result.ok).toBe(false);
     expect(result.error.code).toBe('NEGATIVE_WEIGHT');
   });
+
+  test('supports undirected weighted graphs and traverses reverse edges', () => {
+    const graph = {
+      directed: false,
+      weighted: true,
+      vertices: ['A', 'B', 'C'],
+      edges: [
+        { from: 'A', to: 'B', weight: 2 },
+        { from: 'B', to: 'C', weight: 3 },
+      ],
+    };
+
+    const forward = dijkstra(graph, 'A', 'C');
+    const reverse = dijkstra(graph, 'C', 'A');
+
+    expect(forward.ok).toBe(true);
+    expect(forward.path).toEqual(['A', 'B', 'C']);
+    expect(forward.cost).toBe(5);
+    expect(reverse.ok).toBe(true);
+    expect(reverse.path).toEqual(['C', 'B', 'A']);
+    expect(reverse.cost).toBe(5);
+  });
+
+  test('accepts zero-weight edges in an undirected graph', () => {
+    const graph = {
+      directed: false,
+      weighted: true,
+      vertices: ['A', 'B'],
+      edges: [{ from: 'A', to: 'B', weight: 0 }],
+    };
+
+    const result = dijkstra(graph, 'A', 'B');
+    expect(result.ok).toBe(true);
+    expect(result.path).toEqual(['A', 'B']);
+    expect(result.cost).toBe(0);
+  });
+
+  test('rejects non-valued graphs', () => {
+    const result = dijkstra({
+      directed: false,
+      weighted: false,
+      vertices: ['A', 'B'],
+      edges: [{ from: 'A', to: 'B', weight: null }],
+    }, 'A', 'B');
+
+    expect(result.ok).toBe(false);
+    expect(result.error.code).toBe('INVALID_GRAPH');
+  });
 });
 
 describe('bellmanFord', () => {

@@ -108,6 +108,10 @@ La galerie ne doit pas devenir l'historique des utilisateurs.
 
 ## 3. Dijkstra doit accepter les graphes non orientés
 
+**Statut : corrigé dans le code.** Dijkstra accepte maintenant les graphes valués
+orientés et non orientés. Le format pédagogique détaillé reste traité dans les
+points 4 et 5.
+
 ### Diagnostic
 
 `src/algorithms/dijkstra.js` refuse toute exécution lorsque

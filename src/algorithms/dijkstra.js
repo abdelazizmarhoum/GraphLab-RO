@@ -16,10 +16,10 @@ function snapshot(vertices, distances, predecessors) {
 }
 
 function validateInput(graph, source, destination) {
-  if (!graph.directed || !graph.weighted) {
+  if (!graph.weighted) {
     return {
       code: 'INVALID_GRAPH',
-      message: 'Dijkstra exige un graphe orienté et valué.',
+      message: 'Dijkstra exige un graphe valué.',
     };
   }
   if (!graph.vertices.includes(source) || !graph.vertices.includes(destination)) {
@@ -36,7 +36,9 @@ function validateInput(graph, source, destination) {
       edge: negativeEdge,
     };
   }
-  const missingWeight = graph.edges.find((edge) => typeof edge.weight !== 'number');
+  const missingWeight = graph.edges.find(
+    (edge) => typeof edge.weight !== 'number' || !Number.isFinite(edge.weight)
+  );
   if (missingWeight) {
     return {
       code: 'MISSING_WEIGHT',
@@ -45,6 +47,19 @@ function validateInput(graph, source, destination) {
     };
   }
   return null;
+}
+
+function outgoingEdges(graph, vertex) {
+  return graph.edges
+    .filter((edge) => (
+      edge.from === vertex
+      || (!graph.directed && edge.to === vertex)
+    ))
+    .map((edge) => ({
+      from: edge.from,
+      to: edge.from === vertex ? edge.to : edge.from,
+      weight: edge.weight,
+    }));
 }
 
 function reconstructPath(predecessors, source, destination) {
@@ -95,8 +110,7 @@ export function dijkstra(graph, source, destination) {
     visited.add(selected);
     const updates = [];
 
-    graph.edges
-      .filter((edge) => edge.from === selected)
+    outgoingEdges(graph, selected)
       .forEach((edge) => {
         if (visited.has(edge.to)) return;
         const candidate = distances[selected] + edge.weight;
