@@ -150,6 +150,10 @@ non orienté : edge.from === sommet OU edge.to === sommet
 
 ## 4. Format pédagogique du tableau Dijkstra
 
+**Statut : corrigé dans le code.** Dijkstra produit maintenant une initialisation,
+des lignes cumulatives d'itération, des relaxations explicites et la somme finale
+du chemin.
+
 ### Diagnostic
 
 `src/screens/ShortestPathScreen.js` affiche une seule ligne par itération avec

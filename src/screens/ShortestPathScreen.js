@@ -55,30 +55,67 @@ function StepTable({ step, vertices }) {
                 {vertex}
               </Text>
             ))}
-          </View>
-          <View style={styles.tableRow}>
-            <Text style={[styles.tableCell, styles.tableHeader]}>d(v)</Text>
-            {vertices.map((vertex) => (
-              <Text key={vertex} style={styles.tableCell}>
-                {step.d[vertex] ?? '∞'}
-              </Text>
-            ))}
-          </View>
-          <View style={styles.tableRow}>
-            <Text style={[styles.tableCell, styles.tableHeader]}>pred(v)</Text>
-            {vertices.map((vertex) => (
-              <Text key={vertex} style={styles.tableCell}>
-                {step.pred[vertex] ?? '—'}
-              </Text>
-            ))}
+            <Text style={[styles.tableCell, styles.tableHeader]}>Sommet fixé</Text>
           </View>
         </View>
       </ScrollView>
-      <Text style={styles.updatesTitle}>Mises à jour</Text>
-      {step.updates.length > 0 ? step.updates.map((update) => (
+      <Text style={styles.updatesTitle}>Calculs</Text>
+      {step.calculations?.length > 0 ? step.calculations.map((calculation) => (
+        <Text key={calculation} style={styles.updateText}>{calculation}</Text>
+      )) : step.updates?.length > 0 ? step.updates.map((update) => (
         <Text key={update} style={styles.updateText}>• {update}</Text>
-      )) : <Text style={styles.muted}>Aucune mise à jour.</Text>}
+      )) : <Text style={styles.muted}>Aucune relaxation.</Text>}
     </View>
+  );
+}
+
+function CumulativeTraceTable({ trace, stepIndex, vertices }) {
+  const visibleTrace = trace.slice(0, stepIndex + 1);
+  function formatCell(traceStep, vertex) {
+    if (traceStep.label === 'Init') {
+      return traceStep.d[vertex] ?? '∞';
+    }
+    if (traceStep.fixedVertices?.includes(vertex)) return '—';
+    const distance = traceStep.d[vertex];
+    if (distance === null || distance === undefined) return '∞';
+    const predecessor = traceStep.pred[vertex];
+    return predecessor ? `${distance} ;${predecessor}` : String(distance);
+  }
+  function fixedLabel(traceStep) {
+    if (!traceStep.selected) {
+      return traceStep.fixedVertices?.[0]
+        ? `${traceStep.fixedVertices[0]}(0)`
+        : '—';
+    }
+    return `${traceStep.selected}(${traceStep.selectedCost})`;
+  }
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator>
+      <View>
+        <View style={styles.tableRow}>
+          <Text style={[styles.tableCell, styles.tableHeader]}>Itér.</Text>
+          {vertices.map((vertex) => (
+            <Text key={vertex} style={[styles.tableCell, styles.tableHeader]}>
+              d({vertex})
+            </Text>
+          ))}
+          <Text style={[styles.tableCell, styles.tableHeader]}>Sommet fixé</Text>
+        </View>
+        {visibleTrace.map((traceStep) => (
+          <View key={traceStep.iteration} style={styles.tableRow}>
+            <Text style={[styles.tableCell, styles.tableHeader]}>
+              {traceStep.label || traceStep.iteration}
+            </Text>
+            {vertices.map((vertex) => (
+              <Text key={vertex} style={styles.tableCell}>
+                {formatCell(traceStep, vertex)}
+              </Text>
+            ))}
+            <Text style={styles.tableCell}>{fixedLabel(traceStep)}</Text>
+          </View>
+        ))}
+      </View>
+    </ScrollView>
   );
 }
 
@@ -250,6 +287,15 @@ export default function ShortestPathScreen() {
               <Text style={styles.resultCost}>
                 Coût : {result.cost === null ? '∞' : result.cost}
               </Text>
+              {result.sum ? (
+                <View style={styles.sumCard}>
+                  <Text style={styles.sumTitle}>Somme</Text>
+                  <Text style={styles.sumText}>
+                    {result.sum.formula} = {result.sum.values.join(' + ')} =
+                    {' '}{result.sum.total}
+                  </Text>
+                </View>
+              ) : null}
             </>
           )}
         </View>
@@ -263,6 +309,11 @@ export default function ShortestPathScreen() {
               {stepIndex + 1} / {trace.length}
             </Text>
           </View>
+          <CumulativeTraceTable
+            trace={trace}
+            stepIndex={stepIndex}
+            vertices={graph.vertices}
+          />
           <StepTable step={currentStep} vertices={graph.vertices} />
           <View style={styles.controls}>
             <ActionButton label="⏮" onPress={reset} disabled={stepIndex === 0} />
@@ -367,6 +418,14 @@ const styles = StyleSheet.create({
   sectionTitle: { color: '#1a56db', fontSize: 15, fontWeight: '700' },
   resultPath: { color: '#111827', fontSize: 16, fontWeight: '700', marginTop: 8 },
   resultCost: { color: '#4b5563', fontSize: 14, marginTop: 4 },
+  sumCard: {
+    backgroundColor: '#eff6ff',
+    borderRadius: 8,
+    marginTop: 10,
+    padding: 10,
+  },
+  sumTitle: { color: '#1e40af', fontSize: 12, fontWeight: '700' },
+  sumText: { color: '#1e3a8a', fontSize: 12, lineHeight: 18, marginTop: 4 },
   traceHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   stepCounter: { color: '#6b7280', fontSize: 12 },
   stepCard: { marginTop: 10 },

@@ -27,9 +27,14 @@ describe('dijkstra', () => {
     expect(result.cost).toBe(6);
     expect(result.trace.length).toBeGreaterThan(0);
     expect(result.trace[0]).toMatchObject({
-      iteration: 1,
-      selected: 'E',
+      iteration: 0,
+      label: 'Init',
+      fixedVertices: ['E'],
     });
+    expect(result.trace[1].selected).toBe('B');
+    expect(result.trace[1].calculations.length).toBeGreaterThan(0);
+    expect(result.trace[1].calculations[0]).toContain('d(');
+    expect(result.sum.formula).toBe('d(E,B) + d(B,C) + d(C,D) + d(D,S)');
   });
 
   test('rejects negative weights with Bellman-Ford guidance', () => {

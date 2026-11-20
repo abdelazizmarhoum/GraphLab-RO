@@ -76,6 +76,47 @@ function reconstructPath(predecessors, source, destination) {
   return [];
 }
 
+function formatOldValue(value) {
+  return Number.isFinite(value) ? String(value) : '∞';
+}
+
+function distanceSumFormula(graph, path) {
+  if (path.length < 2) return null;
+  const terms = [];
+  let total = 0;
+
+  for (let index = 0; index < path.length - 1; index += 1) {
+    const from = path[index];
+    const to = path[index + 1];
+    const edgeWeights = graph.edges
+      .filter((edge) => (
+        (edge.from === from && edge.to === to)
+        || (!graph.directed && edge.from === to && edge.to === from)
+      ))
+      .map((edge) => edge.weight);
+    if (edgeWeights.length === 0) return null;
+    const weight = Math.min(...edgeWeights);
+    terms.push(`d(${from},${to})`);
+    total += weight;
+  }
+
+  return {
+    formula: terms.join(' + '),
+    values: terms.map((_, index) => {
+      const from = path[index];
+      const to = path[index + 1];
+      const edgeWeights = graph.edges
+        .filter((edge) => (
+          (edge.from === from && edge.to === to)
+          || (!graph.directed && edge.from === to && edge.to === from)
+        ))
+        .map((edge) => edge.weight);
+      return Math.min(...edgeWeights);
+    }),
+    total,
+  };
+}
+
 export function dijkstra(graph, source, destination) {
   const validationError = validateInput(graph, source, destination);
   if (validationError) {
@@ -96,7 +137,46 @@ export function dijkstra(graph, source, destination) {
   const trace = [];
   distances[source] = 0;
 
-  for (let iteration = 1; iteration <= vertices.length; iteration += 1) {
+  trace.push({
+    iteration: 0,
+    label: 'Init',
+    selected: null,
+    selectedCost: null,
+    fixedVertices: [source],
+    d: snapshot(vertices, distances, predecessors).d,
+    pred: snapshot(vertices, distances, predecessors).pred,
+    calculations: [`d(${source}) = 0`, `d(i) = +∞ pour tout i ≠ ${source}`],
+    updates: [],
+  });
+
+  visited.add(source);
+  let selectedForUpdate = source;
+  for (let iteration = 1; iteration < vertices.length; iteration += 1) {
+    const updates = [];
+    const calculations = [];
+
+    outgoingEdges(graph, selectedForUpdate)
+      .forEach((edge) => {
+        if (visited.has(edge.to)) return;
+        const oldValue = distances[edge.to];
+        const candidate = distances[selectedForUpdate] + edge.weight;
+        const oldText = formatOldValue(oldValue);
+        const candidateText = formatOldValue(candidate);
+        const chosenText = formatOldValue(
+          Number.isFinite(oldValue) ? Math.min(oldValue, candidate) : candidate
+        );
+        calculations.push(
+          `d(${edge.to}) = min{d(${edge.to}); d(${selectedForUpdate}) + d(${selectedForUpdate},${edge.to})} `
+          + `= min{${oldText}, ${distances[selectedForUpdate]} + ${edge.weight}} `
+          + `= min{${oldText}, ${candidateText}} = ${chosenText}`
+        );
+        if (candidate < distances[edge.to]) {
+          distances[edge.to] = candidate;
+          predecessors[edge.to] = selectedForUpdate;
+          updates.push(`d(${edge.to}) ← ${candidate} via ${selectedForUpdate}`);
+        }
+      });
+
     let selected = null;
     let bestDistance = Infinity;
     vertices.forEach((vertex) => {
@@ -105,34 +185,27 @@ export function dijkstra(graph, source, destination) {
         bestDistance = distances[vertex];
       }
     });
-
     if (selected === null) break;
     visited.add(selected);
-    const updates = [];
-
-    outgoingEdges(graph, selected)
-      .forEach((edge) => {
-        if (visited.has(edge.to)) return;
-        const candidate = distances[selected] + edge.weight;
-        if (candidate < distances[edge.to]) {
-          distances[edge.to] = candidate;
-          predecessors[edge.to] = selected;
-          updates.push(`d(${edge.to}) ← ${candidate} via ${selected}`);
-        }
-      });
 
     const state = snapshot(vertices, distances, predecessors);
     trace.push({
       iteration,
+      label: String(iteration),
       selected,
+      selectedCost: bestDistance,
+      fixedVertices: [...visited],
       d: state.d,
       pred: state.pred,
+      calculations,
       updates,
     });
+    selectedForUpdate = selected;
   }
 
   const path = reconstructPath(predecessors, source, destination);
   const cost = Number.isFinite(distances[destination]) ? distances[destination] : null;
+  const sum = path.length > 1 ? distanceSumFormula(graph, path) : null;
   return {
     ok: true,
     algorithm: 'dijkstra',
@@ -143,6 +216,7 @@ export function dijkstra(graph, source, destination) {
     trace,
     path,
     cost,
+    sum,
     reachable: path.length > 0,
   };
 }
