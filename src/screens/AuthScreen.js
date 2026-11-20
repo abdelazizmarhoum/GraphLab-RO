@@ -10,8 +10,9 @@
  *     l'historique local reste accessible.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   View,
   Text,
   TextInput,
@@ -20,12 +21,15 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Modal,
   ScrollView,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import useAuthStore from '../store/authStore';
 import { login, register } from '../utils/authService';
+import { getServerUrl, setServerUrl } from '../db/settingsRepository';
+import { setBaseURL } from '../utils/api';
 
 export default function AuthScreen() {
   const db = useSQLiteContext();
@@ -37,8 +41,44 @@ export default function AuthScreen() {
   const [name, setName]           = useState('');
   const [loading, setLoading]     = useState(false);
   const [error, setError]         = useState('');
+  const [serverUrl, setServerUrlState] = useState('');
+  const [serverUrlInput, setServerUrlInput] = useState('');
+  const [showServerModal, setShowServerModal] = useState(false);
 
   const isRegister = mode === 'register';
+
+  useEffect(() => {
+    getServerUrl(db).then((url) => {
+      setServerUrlState(url);
+      setServerUrlInput(url);
+      setBaseURL(url);
+    }).catch((loadError) => {
+      setError(`Impossible de charger l'URL du serveur : ${loadError.message}`);
+    });
+  }, [db]);
+
+  function openServerSettings() {
+    setServerUrlInput(serverUrl);
+    setShowServerModal(true);
+  }
+
+  async function saveServerSettings() {
+    const url = serverUrlInput.trim().replace(/\/$/, '');
+    if (!/^https?:\/\/.+/i.test(url)) {
+      setError('L’URL doit commencer par http:// ou https://.');
+      return;
+    }
+
+    try {
+      await setServerUrl(db, url);
+      setBaseURL(url);
+      setServerUrlState(url);
+      setShowServerModal(false);
+      setError('');
+    } catch (saveError) {
+      Alert.alert('Erreur', `Impossible d'enregistrer l'URL : ${saveError.message}`);
+    }
+  }
 
   function resetForm() {
     setEmail('');
@@ -120,6 +160,15 @@ export default function AuthScreen() {
           <Text style={styles.title}>
             {isRegister ? 'Créer un compte' : 'Se connecter'}
           </Text>
+
+          <TouchableOpacity
+            style={styles.serverButton}
+            onPress={openServerSettings}
+            disabled={loading}
+          >
+            <Text style={styles.serverButtonText}>Configurer le serveur</Text>
+            <Text style={styles.serverUrlText} numberOfLines={1}>{serverUrl || 'Chargement...'}</Text>
+          </TouchableOpacity>
 
           {/* Champ Nom (inscription seulement) */}
           {isRegister && (
@@ -213,6 +262,41 @@ export default function AuthScreen() {
           La connexion est requise uniquement pour la galerie partagée.
         </Text>
       </ScrollView>
+
+      <Modal
+        visible={showServerModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowServerModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>URL du serveur</Text>
+            <Text style={styles.modalHint}>
+              Sur un téléphone, utilisez l’adresse IP de votre ordinateur, pas localhost.
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={serverUrlInput}
+              onChangeText={setServerUrlInput}
+              placeholder="http://192.168.1.10:3000/api"
+              placeholderTextColor="#aaa"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+            />
+            <TouchableOpacity style={styles.button} onPress={saveServerSettings}>
+              <Text style={styles.buttonText}>Enregistrer</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.cancelButton}
+              onPress={() => setShowServerModal(false)}
+            >
+              <Text style={styles.cancelText}>Annuler</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -261,6 +345,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#111827',
     marginBottom: 20,
+    textAlign: 'center',
+  },
+  serverButton: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#bfdbfe',
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 16,
+    padding: 10,
+  },
+  serverButtonText: {
+    color: '#1d4ed8',
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  serverUrlText: {
+    color: '#6b7280',
+    fontSize: 11,
+    marginTop: 3,
     textAlign: 'center',
   },
 
@@ -313,6 +417,38 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '700',
+  },
+  modalBackdrop: {
+    backgroundColor: 'rgba(17, 24, 39, 0.45)',
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    padding: 20,
+  },
+  modalTitle: {
+    color: '#111827',
+    fontSize: 19,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  modalHint: {
+    color: '#6b7280',
+    fontSize: 13,
+    lineHeight: 18,
+    marginBottom: 14,
+  },
+  cancelButton: {
+    alignItems: 'center',
+    padding: 12,
+  },
+  cancelText: {
+    color: '#6b7280',
+    fontSize: 14,
+    fontWeight: '600',
   },
 
   switchRow: {

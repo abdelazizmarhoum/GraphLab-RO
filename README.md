@@ -155,6 +155,7 @@ Recherche hamiltonienne et coloration exacte : **12 sommets maximum**
 - `documentation/guide-utilisateur.md` — guide des écrans et des workflows
 - `documentation/scenarios-demo.md` — scénarios de démonstration
 - `documentation/repartition-taches.md` — répartition des livrables
+- `documentation/remediation-problems.md` — analyse et instructions pour les problèmes de test utilisateur
 
 ## État d'avancement
 
