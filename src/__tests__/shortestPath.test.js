@@ -136,5 +136,35 @@ describe('bellmanFord', () => {
     expect(result.negativeCycle.vertices.length).toBeGreaterThan(0);
     expect(result.cost).toBeNull();
   });
+
+  test('supports undirected weighted graphs', () => {
+    const graph = {
+      directed: false,
+      weighted: true,
+      vertices: ['A', 'B', 'C'],
+      edges: [
+        { from: 'A', to: 'B', weight: 2 },
+        { from: 'B', to: 'C', weight: -1 },
+      ],
+    };
+
+    const result = bellmanFord(graph, 'A', 'C');
+    expect(result.ok).toBe(true);
+    expect(result.trace[0].label).toBe('Init');
+    expect(result.trace.some((step) => step.phase === 'relaxation')).toBe(true);
+  });
+
+  test('detects a negative cycle in an undirected graph', () => {
+    const graph = {
+      directed: false,
+      weighted: true,
+      vertices: ['A', 'B'],
+      edges: [{ from: 'A', to: 'B', weight: -2 }],
+    };
+
+    const result = bellmanFord(graph, 'A', 'B');
+    expect(result.negativeCycle.detected).toBe(true);
+    expect(result.cost).toBeNull();
+  });
 });
 

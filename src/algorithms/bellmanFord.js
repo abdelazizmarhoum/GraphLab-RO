@@ -16,10 +16,10 @@ function snapshot(vertices, distances, predecessors) {
 }
 
 function validateInput(graph, source, destination) {
-  if (!graph.directed || !graph.weighted) {
+  if (!graph.weighted) {
     return {
       code: 'INVALID_GRAPH',
-      message: 'Bellman-Ford exige un graphe orienté et valué.',
+      message: 'Bellman-Ford exige un graphe valué.',
     };
   }
   if (!graph.vertices.includes(source) || !graph.vertices.includes(destination)) {
@@ -28,7 +28,9 @@ function validateInput(graph, source, destination) {
       message: 'Le sommet source et le sommet destination doivent exister.',
     };
   }
-  const missingWeight = graph.edges.find((edge) => typeof edge.weight !== 'number');
+  const missingWeight = graph.edges.find(
+    (edge) => typeof edge.weight !== 'number' || !Number.isFinite(edge.weight)
+  );
   if (missingWeight) {
     return {
       code: 'MISSING_WEIGHT',
@@ -37,6 +39,46 @@ function validateInput(graph, source, destination) {
     };
   }
   return null;
+}
+
+function relaxableEdges(graph) {
+  const edges = [];
+  graph.edges.forEach((edge) => {
+    edges.push({ from: edge.from, to: edge.to, weight: edge.weight });
+    if (!graph.directed && edge.to !== edge.from) {
+      edges.push({ from: edge.to, to: edge.from, weight: edge.weight });
+    }
+  });
+  return edges;
+}
+
+function formatOldValue(value) {
+  return Number.isFinite(value) ? String(value) : '∞';
+}
+
+function distanceSumFormula(graph, path) {
+  if (path.length < 2) return null;
+  const terms = [];
+  const values = [];
+  for (let index = 0; index < path.length - 1; index += 1) {
+    const from = path[index];
+    const to = path[index + 1];
+    const weights = graph.edges
+      .filter((edge) => (
+        (edge.from === from && edge.to === to)
+        || (!graph.directed && edge.from === to && edge.to === from)
+      ))
+      .map((edge) => edge.weight);
+    if (weights.length === 0) return null;
+    const weight = Math.min(...weights);
+    terms.push(`d(${from},${to})`);
+    values.push(weight);
+  }
+  return {
+    formula: terms.join(' + '),
+    values,
+    total: values.reduce((sum, value) => sum + value, 0),
+  };
 }
 
 function reconstructPath(predecessors, source, destination) {
@@ -91,11 +133,38 @@ export function bellmanFord(graph, source, destination) {
   const trace = [];
   distances[source] = 0;
 
+  trace.push({
+    iteration: 0,
+    label: 'Init',
+    selected: null,
+    selectedCost: null,
+    fixedVertices: [source],
+    d: snapshot(vertices, distances, predecessors).d,
+    pred: snapshot(vertices, distances, predecessors).pred,
+    calculations: [`d(${source}) = 0`, `d(i) = +∞ pour tout i ≠ ${source}`],
+    updates: [],
+    phase: 'initialization',
+  });
+
+  const edges = relaxableEdges(graph);
+
   for (let iteration = 1; iteration < vertices.length; iteration += 1) {
     const updates = [];
-    graph.edges.forEach((edge) => {
+    const calculations = [];
+    edges.forEach((edge) => {
       if (!Number.isFinite(distances[edge.from])) return;
+      const oldValue = distances[edge.to];
       const candidate = distances[edge.from] + edge.weight;
+      const oldText = formatOldValue(oldValue);
+      const candidateText = formatOldValue(candidate);
+      const chosenText = formatOldValue(
+        Number.isFinite(oldValue) ? Math.min(oldValue, candidate) : candidate
+      );
+      calculations.push(
+        `d(${edge.to}) = min{d(${edge.to}); d(${edge.from}) + d(${edge.from},${edge.to})} `
+        + `= min{${oldText}, ${distances[edge.from]} + ${edge.weight}} `
+        + `= min{${oldText}, ${candidateText}} = ${chosenText}`
+      );
       if (candidate < distances[edge.to]) {
         distances[edge.to] = candidate;
         predecessors[edge.to] = edge.from;
@@ -107,8 +176,12 @@ export function bellmanFord(graph, source, destination) {
     trace.push({
       iteration,
       selected: null,
+      label: String(iteration),
+      selectedCost: null,
+      fixedVertices: [],
       d: state.d,
       pred: state.pred,
+      calculations,
       updates,
       phase: 'relaxation',
     });
@@ -116,10 +189,18 @@ export function bellmanFord(graph, source, destination) {
   }
 
   const detectionUpdates = [];
+  const detectionCalculations = [];
   let updatedVertex = null;
-  graph.edges.forEach((edge) => {
+  edges.forEach((edge) => {
     if (!Number.isFinite(distances[edge.from])) return;
-    if (distances[edge.from] + edge.weight < distances[edge.to]) {
+    const oldValue = distances[edge.to];
+    const candidate = distances[edge.from] + edge.weight;
+    detectionCalculations.push(
+      `d(${edge.to}) = min{d(${edge.to}); d(${edge.from}) + d(${edge.from},${edge.to})} `
+      + `= min{${formatOldValue(oldValue)}, ${distances[edge.from]} + ${edge.weight}} `
+      + `= ${formatOldValue(Number.isFinite(oldValue) ? Math.min(oldValue, candidate) : candidate)}`
+    );
+    if (candidate < oldValue) {
       updatedVertex = edge.to;
       detectionUpdates.push(
         `Circuit négatif accessible via ${edge.from} → ${edge.to}.`
@@ -131,8 +212,12 @@ export function bellmanFord(graph, source, destination) {
   trace.push({
     iteration: vertices.length,
     selected: null,
+    label: 'Détection',
+    selectedCost: null,
+    fixedVertices: [],
     d: detectionState.d,
     pred: detectionState.pred,
+    calculations: detectionCalculations,
     updates: detectionUpdates,
     phase: 'negative-cycle-detection',
   });
@@ -149,6 +234,9 @@ export function bellmanFord(graph, source, destination) {
   const cost = !hasNegativeCycle && Number.isFinite(distances[destination])
     ? distances[destination]
     : null;
+  const sum = !hasNegativeCycle && path.length > 1
+    ? distanceSumFormula(graph, path)
+    : null;
 
   return {
     ok: true,
@@ -160,6 +248,7 @@ export function bellmanFord(graph, source, destination) {
     trace,
     path,
     cost,
+    sum,
     reachable: path.length > 0,
     negativeCycle: {
       detected: hasNegativeCycle,

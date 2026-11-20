@@ -236,6 +236,10 @@ d(E,B) + d(B,C) + d(C,D) + d(D,S)
 
 ## 5. Format pédagogique Bellman-Ford
 
+**Statut : corrigé dans le code.** Bellman-Ford accepte les graphes valués orientés
+ou non orientés, produit une initialisation, des passes cumulatives, des
+relaxations explicites et une détection finale de circuit négatif.
+
 ### Diagnostic
 
 Bellman-Ford exige actuellement aussi un graphe orienté dans
