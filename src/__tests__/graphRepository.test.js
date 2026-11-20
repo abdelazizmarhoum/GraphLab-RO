@@ -231,6 +231,22 @@ describe('publication state', () => {
     await markGraphPublicationFailed(db, created.id);
     expect(db._tables.saved_graphs[0].publication_status).toBe('publication_failed');
   });
+
+  test('identifie une copie publique déjà enregistrée localement', async () => {
+    const db = makeMockDb();
+    await createGraph(db, {
+      name: 'Copie publique',
+      directed: false,
+      weighted: false,
+      vertices: ['A'],
+      edges: [],
+      source: 'remote',
+      remoteId: 'remote-123',
+    });
+
+    const localGraphs = await getAllGraphs(db);
+    expect(localGraphs.some((graph) => graph.remoteId === 'remote-123')).toBe(true);
+  });
 });
 
 // ── Brouillons ────────────────────────────────────────────────────────────────

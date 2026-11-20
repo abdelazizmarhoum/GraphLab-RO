@@ -84,3 +84,14 @@ test('ne retourne pas les résultats d’un autre utilisateur', async () => {
   expect(await getHistory(db, 'user-b')).toHaveLength(1);
   expect((await getHistory(db, 'user-b'))[0].userId).toBe('user-b');
 });
+
+test('refuse d’enregistrer ou lire l’historique sans propriétaire', async () => {
+  const db = makeHistoryDb();
+  await expect(saveHistory(db, {
+    graphId: null,
+    graph: { directed: false, weighted: false, vertices: [], edges: [] },
+    type: 'analyze',
+    result: { order: 0 },
+  })).rejects.toThrow('utilisateur');
+  await expect(getHistory(db, null)).resolves.toEqual([]);
+});

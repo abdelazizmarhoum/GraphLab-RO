@@ -34,6 +34,10 @@ describe('dijkstra', () => {
     expect(result.trace[1].selected).toBe('B');
     expect(result.trace[1].calculations.length).toBeGreaterThan(0);
     expect(result.trace[1].calculations[0]).toContain('d(');
+    expect(result.trace.every((step, index) => (
+      index === 0 || Array.isArray(step.fixedVertices)
+    ))).toBe(true);
+    expect(result.trace.at(-1).fixedVertices).toEqual(expect.arrayContaining(['S']));
     expect(result.sum.formula).toBe('d(E,B) + d(B,C) + d(C,D) + d(D,S)');
   });
 

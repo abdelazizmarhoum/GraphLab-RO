@@ -357,6 +357,9 @@ serveur incorrecte ou du fait que le graphe n'a jamais été sauvegardé.
 
 ## 8. Tests de régression à exiger
 
+**Statut : couverture automatisée renforcée.** Les 14 familles ci-dessous sont
+exercées par Jest, avec quelques cas répartis entre les suites existantes.
+
 Les corrections suivantes doivent échouer avant leur implémentation et réussir
 après celle-ci.
 
@@ -376,6 +379,25 @@ après celle-ci.
 13. une boucle dans la matrice d'adjacence vaut 1 à la diagonale.
 14. la collection reste publique et ne fusionne pas l'historique privé.
 ```
+
+### Matrice de couverture actuelle
+
+| Exigence | Suite |
+|---|---|
+| 1. Historique filtré par utilisateur | `historyRepository.test.js` |
+| 2. Sauvegarde avec propriétaire | `historyRepository.test.js` |
+| 3. Publication puis collection publique | routes API + tests publication |
+| 4. Dijkstra non orienté | `shortestPath.test.js` |
+| 5. Dijkstra inverse non orienté | `shortestPath.test.js` |
+| 6. Bellman-Ford non orienté | `shortestPath.test.js` |
+| 7. Circuit négatif sur graphe non orienté | `shortestPath.test.js` |
+| 8. Trace cumulative Dijkstra | `shortestPath.test.js` |
+| 9. Calculs Dijkstra explicites | `shortestPath.test.js` |
+| 10. Sommet fixé dans les lignes | `shortestPath.test.js` |
+| 11. Matrice pondérée non orientée en 0/1 | `properties.test.js` |
+| 12. Matrice pondérée orientée en 0/1 | `properties.test.js` |
+| 13. Boucle diagonale à 1 | `properties.test.js` |
+| 14. Collection séparée de l'historique | `historyRepository.test.js`, `graphRepository.test.js` |
 
 ## 9. Ordre recommandé d'implémentation
 

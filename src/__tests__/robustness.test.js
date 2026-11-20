@@ -85,4 +85,14 @@ describe('Phase 8 — limites et entrées robustes', () => {
     expect(result.ok).toBe(false);
     expect(result.error.code).toBe('GRAPH_TOO_LARGE');
   });
+
+  test('un graphe non orienté n’est pas rejeté par Dijkstra', () => {
+    const graph = {
+      directed: false,
+      weighted: true,
+      vertices: ['A', 'B'],
+      edges: [{ from: 'A', to: 'B', weight: 2 }],
+    };
+    expect(dijkstra(graph, 'A', 'B').ok).toBe(true);
+  });
 });
