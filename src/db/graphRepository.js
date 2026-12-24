@@ -1,12 +1,9 @@
 /**
  * db/graphRepository.js
- * CRUD complet pour la table saved_graphs (SQLite local).
- *
- * Toutes les fonctions reçoivent l'instance db (expo-sqlite) en paramètre.
- * Les vertices et edges sont sérialisés/désérialisés en JSON.
+ * CRUD complet pour la table saved_graphs et les brouillons (SQLite local).
  */
 
-import 'react-native-get-random-values'; // polyfill for uuid
+import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -20,9 +17,6 @@ function rowToGraph(row) {
     weighted:  row.weighted === 1,
     vertices:  JSON.parse(row.vertices_json),
     edges:     JSON.parse(row.edges_json),
-    source:    row.source,
-    remoteId:  row.remote_id ?? null,
-    publicationStatus: row.publication_status ?? 'local',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -30,11 +24,6 @@ function rowToGraph(row) {
 
 // ── Lecture ───────────────────────────────────────────────────────────────────
 
-/**
- * Retourne tous les graphes locaux, triés par date de modification décroissante.
- * @param {object} db
- * @returns {Promise<SavedGraph[]>}
- */
 export async function getAllGraphs(db) {
   const rows = await db.getAllAsync(
     'SELECT * FROM saved_graphs ORDER BY updated_at DESC'
@@ -42,42 +31,33 @@ export async function getAllGraphs(db) {
   return rows.map(rowToGraph);
 }
 
-/**
- * Retourne un graphe par son id local.
- * @param {object} db
- * @param {string} id
- * @returns {Promise<SavedGraph|null>}
- */
 export async function getGraphById(db, id) {
   const row = await db.getFirstAsync(
-    'SELECT * FROM saved_graphs WHERE id = ?', [id]
+    'SELECT * FROM saved_graphs WHERE id = ?',
+    [id]
   );
   return rowToGraph(row);
 }
 
 // ── Écriture ──────────────────────────────────────────────────────────────────
 
-/**
- * Insère un nouveau graphe. Retourne le graphe avec son id généré.
- * @param {object} db
- * @param {{ name, directed, weighted, vertices, edges, source?, remoteId? }} data
- * @returns {Promise<SavedGraph>}
- */
-export async function createGraph(db, { name, directed, weighted, vertices, edges, source = 'local', remoteId = null }) {
+export async function createGraph(db, { name, directed, weighted, vertices, edges }) {
   const id  = uuidv4();
   const now = new Date().toISOString();
 
   await db.runAsync(
     `INSERT INTO saved_graphs
-       (id, name, directed, weighted, vertices_json, edges_json, source, remote_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, name, directed, weighted, vertices_json, edges_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
-      id, name,
+      id,
+      name,
       directed ? 1 : 0,
       weighted ? 1 : 0,
       JSON.stringify(vertices),
       JSON.stringify(edges),
-      source, remoteId, now, now,
+      now,
+      now,
     ]
   );
 
@@ -88,21 +68,11 @@ export async function createGraph(db, { name, directed, weighted, vertices, edge
     weighted,
     vertices,
     edges,
-    source,
-    remoteId,
-    publicationStatus: source === 'remote' ? 'published' : 'local',
     createdAt: now,
     updatedAt: now,
   };
 }
 
-/**
- * Met à jour un graphe existant.
- * @param {object} db
- * @param {string} id
- * @param {{ name?, directed?, weighted?, vertices?, edges? }} data
- * @returns {Promise<void>}
- */
 export async function updateGraph(db, id, { name, directed, weighted, vertices, edges }) {
   const now = new Date().toISOString();
   await db.runAsync(
@@ -115,52 +85,18 @@ export async function updateGraph(db, id, { name, directed, weighted, vertices, 
       weighted ? 1 : 0,
       JSON.stringify(vertices),
       JSON.stringify(edges),
-      now, id,
+      now,
+      id,
     ]
   );
 }
 
-/**
- * Supprime un graphe local.
- * @param {object} db
- * @param {string} id
- * @returns {Promise<void>}
- */
 export async function deleteGraph(db, id) {
   await db.runAsync('DELETE FROM saved_graphs WHERE id = ?', [id]);
 }
 
-export async function markGraphPublishing(db, id) {
-  await db.runAsync(
-    "UPDATE saved_graphs SET publication_status = 'publishing', updated_at = ? WHERE id = ?",
-    [new Date().toISOString(), id]
-  );
-}
-
-export async function markGraphPublished(db, id, remoteId) {
-  await db.runAsync(
-    `UPDATE saved_graphs
-     SET remote_id = ?, publication_status = 'published', updated_at = ?
-     WHERE id = ?`,
-    [remoteId, new Date().toISOString(), id]
-  );
-}
-
-export async function markGraphPublicationFailed(db, id) {
-  await db.runAsync(
-    "UPDATE saved_graphs SET publication_status = 'publication_failed', updated_at = ? WHERE id = ?",
-    [new Date().toISOString(), id]
-  );
-}
-
 // ── Brouillons ────────────────────────────────────────────────────────────────
 
-/**
- * Sauvegarde automatique du brouillon de l'éditeur.
- * @param {object} db
- * @param {{ graphId?, name, directed, weighted, vertices, edges }} draft
- * @returns {Promise<void>}
- */
 export async function saveDraft(db, {
   graphId = null,
   name = '',
@@ -169,7 +105,7 @@ export async function saveDraft(db, {
   vertices,
   edges,
 }) {
-  const id      = 'draft-current'; // un seul brouillon à la fois
+  const id      = 'draft-current';
   const savedAt = new Date().toISOString();
   await db.runAsync(
     `INSERT OR REPLACE INTO graph_drafts
@@ -188,11 +124,6 @@ export async function saveDraft(db, {
   );
 }
 
-/**
- * Lit le brouillon courant.
- * @param {object} db
- * @returns {Promise<{ graphId, name, vertices, edges, savedAt } | null>}
- */
 export async function loadDraft(db) {
   const row = await db.getFirstAsync(
     "SELECT * FROM graph_drafts WHERE id = 'draft-current'"
@@ -209,11 +140,6 @@ export async function loadDraft(db) {
   };
 }
 
-/**
- * Efface le brouillon courant.
- * @param {object} db
- * @returns {Promise<void>}
- */
 export async function clearDraft(db) {
   await db.runAsync("DELETE FROM graph_drafts WHERE id = 'draft-current'");
 }

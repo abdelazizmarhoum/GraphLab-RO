@@ -18,7 +18,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { analyzeGraph, findPath } from '../algorithms/properties';
 import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
-import useAuthStore from '../store/authStore';
 import useTheme from '../theme/useTheme';
 import { MONO_FONT } from '../theme/tokens';
 import {
@@ -171,7 +170,6 @@ export default function AnalyseScreen() {
   const db = useSQLiteContext();
   const graph = useGraphStore((state) => state.graph);
   const savedId = useGraphStore((state) => state.savedId);
-  const userId = useAuthStore((state) => state.user?.id ?? null);
   const { colors, radius, typography } = useTheme();
 
   const [pathStart, setPathStart] = useState('');
@@ -189,7 +187,6 @@ export default function AnalyseScreen() {
       try {
         await saveHistory(db, {
           graphId: savedId,
-          userId,
           graph,
           type: 'analyze',
           result,
@@ -208,7 +205,7 @@ export default function AnalyseScreen() {
     return () => {
       active = false;
     };
-  }, [db, graph, result, savedId, userId]);
+  }, [db, graph, result, savedId]);
 
   const eulerianLabel =
     result.eulerian.type === 'eulerian'

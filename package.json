@@ -7,13 +7,10 @@
     "@react-navigation/bottom-tabs": "^7.22.0",
     "@react-navigation/native": "^7.5.2",
     "@react-navigation/stack": "^7.12.2",
-    "axios": "^1.21.1",
     "babel-preset-expo": "~58.0.0",
     "expo": "~58.1.4",
-    "expo-secure-store": "~58.0.4",
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
-    "graphology": "^0.26.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
@@ -62,12 +59,11 @@
     ],
     "moduleNameMapper": {
       "^expo-sqlite$": "<rootDir>/src/__mocks__/expo-sqlite.js",
-      "^expo-secure-store$": "<rootDir>/src/__mocks__/expo-secure-store.js",
       "^uuid$": "<rootDir>/src/__mocks__/uuid.js",
       "^react-native-get-random-values$": "<rootDir>/src/__mocks__/react-native-get-random-values.js"
     },
     "transformIgnorePatterns": [
-      "node_modules/(?!(graphology|zustand|uuid)/)"
+      "node_modules/(?!(zustand|uuid)/)"
     ]
   },
   "private": true

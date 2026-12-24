@@ -1,10 +1,16 @@
 /**
  * navigation/AppNavigator.js
- * Navigateur racine de l'application — Modern Precision Lab themed.
+ * Navigateur racine de l'application (100% local, sans authentification).
+ *
+ * Structure :
+ *   MainTabs
+ *     ├─ GraphesStack → MesGraphes → Éditeur → Analyse | PlusCourtChemin | Coloration
+ *     ├─ Historique
+ *     └─ Paramètres
  */
 
 import React, { useMemo } from 'react';
-import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import {
   NavigationContainer,
   DefaultTheme,
@@ -14,30 +20,18 @@ import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 
-import useAuthStore from '../store/authStore';
 import useTheme from '../theme/useTheme';
 
-import AuthScreen         from '../screens/AuthScreen';
 import MyGraphsScreen     from '../screens/MyGraphsScreen';
 import EditorScreen       from '../screens/EditorScreen';
-import CollectionScreen   from '../screens/CollectionScreen';
 import HistoryScreen      from '../screens/HistoryScreen';
 import SettingsScreen     from '../screens/SettingsScreen';
 import AnalyseScreen      from '../screens/AnalyseScreen';
 import ShortestPathScreen from '../screens/ShortestPathScreen';
 import ColoringScreen     from '../screens/ColoringScreen';
 
-const AuthStack    = createStackNavigator();
 const MainTab      = createBottomTabNavigator();
 const GraphesStack = createStackNavigator();
-
-function AuthNavigator() {
-  return (
-    <AuthStack.Navigator screenOptions={{ headerShown: false }}>
-      <AuthStack.Screen name="Auth" component={AuthScreen} />
-    </AuthStack.Navigator>
-  );
-}
 
 function useHeaderOptions() {
   const { colors } = useTheme();
@@ -95,7 +89,6 @@ function GraphesNavigator() {
 
 const TAB_ICONS = {
   Graphes:    { active: 'git-network', inactive: 'git-network-outline' },
-  Collection: { active: 'albums',      inactive: 'albums-outline' },
   Historique: { active: 'time',        inactive: 'time-outline' },
   Paramètres: { active: 'settings',    inactive: 'settings-outline' },
 };
@@ -144,11 +137,6 @@ function MainTabNavigator() {
     >
       <MainTab.Screen name="Graphes" component={GraphesNavigator} />
       <MainTab.Screen
-        name="Collection"
-        component={CollectionScreen}
-        options={{ headerShown: true, title: 'Collection', ...headerOptions }}
-      />
-      <MainTab.Screen
         name="Historique"
         component={HistoryScreen}
         options={{ headerShown: true, title: 'Historique', ...headerOptions }}
@@ -162,29 +150,7 @@ function MainTabNavigator() {
   );
 }
 
-function LoadingScreen() {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.loading, { backgroundColor: colors.bg }]}>
-      <View
-        style={[
-          styles.loadingBadge,
-          { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder },
-        ]}
-      >
-        <Ionicons name="git-network" size={30} color={colors.primary} />
-      </View>
-      <ActivityIndicator size="small" color={colors.primary} />
-      <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-        Initialisation de GraphLab RO…
-      </Text>
-    </View>
-  );
-}
-
 export default function AppNavigator() {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const isLoading       = useAuthStore((s) => s.isLoading);
   const { isDark, colors } = useTheme();
 
   const navTheme = useMemo(() => {
@@ -203,11 +169,9 @@ export default function AppNavigator() {
     };
   }, [isDark, colors]);
 
-  if (isLoading) return <LoadingScreen />;
-
   return (
     <NavigationContainer theme={navTheme}>
-      {isAuthenticated ? <MainTabNavigator /> : <AuthNavigator />}
+      <MainTabNavigator />
     </NavigationContainer>
   );
 }
@@ -219,24 +183,5 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  loading: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 14,
-  },
-  loadingBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  loadingText: {
-    fontSize: 14,
-    fontWeight: '500',
   },
 });

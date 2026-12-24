@@ -1,6 +1,6 @@
 /**
  * screens/MyGraphsScreen.js
- * Modern Precision Lab local graphs list with Create / Import / Publish / Delete.
+ * Liste des graphes locaux (SQLite) — Créer / Importer / Ouvrir / Supprimer.
  */
 
 import React, { useState, useCallback } from 'react';
@@ -19,15 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import useGraphStore from '../store/graphStore';
 import useTheme from '../theme/useTheme';
-import {
-  getAllGraphs,
-  deleteGraph,
-  markGraphPublishing,
-  markGraphPublished,
-  markGraphPublicationFailed,
-} from '../db/graphRepository';
-import { graphsAPI } from '../utils/api';
-import { validateGraph } from '../graph/validate';
+import { getAllGraphs, deleteGraph } from '../db/graphRepository';
 import {
   Badge,
   Button,
@@ -43,7 +35,6 @@ export default function MyGraphsScreen({ navigation }) {
 
   const [graphs, setGraphs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [publishingId, setPublishingId] = useState(null);
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -100,64 +91,6 @@ export default function MyGraphsScreen({ navigation }) {
     );
   }
 
-  async function handlePublish(item) {
-    if (item.remoteId) {
-      Alert.alert('Déjà publié', 'Une copie publique de ce graphe existe déjà.');
-      return;
-    }
-    if (publishingId) return;
-
-    const validation = validateGraph({
-      directed: item.directed,
-      weighted: item.weighted,
-      vertices: item.vertices,
-      edges: item.edges,
-    });
-    if (!item.name.trim() || !validation.valid) {
-      Alert.alert(
-        'Graphe invalide',
-        [
-          !item.name.trim() ? 'Le graphe doit avoir un nom.' : null,
-          ...validation.errors,
-        ].filter(Boolean).join('\n')
-      );
-      return;
-    }
-
-    setPublishingId(item.id);
-    try {
-      await markGraphPublishing(db, item.id);
-      const { data } = await graphsAPI.publish({
-        title: item.name,
-        directed: item.directed,
-        weighted: item.weighted,
-        vertices: item.vertices,
-        edges: item.edges,
-      });
-      await markGraphPublished(db, item.id, data.graph.id);
-      await loadList();
-      Alert.alert('Publié', 'Le graphe est disponible dans la collection partagée.');
-    } catch (error) {
-      await markGraphPublicationFailed(db, item.id).catch(() => {});
-      await loadList();
-      const status = error.response?.status;
-      const code = error.response?.data?.code;
-      let message = error.response?.data?.message || error.message;
-      if (status === 401 || code === 'UNAUTHORIZED') {
-        message = 'Votre session a expiré. Reconnectez-vous avant de publier.';
-      } else if (code === 'INVALID_INPUT' || status === 400) {
-        message = 'Le graphe envoyé est invalide. Vérifiez son nom, ses sommets et ses poids.';
-      } else if (status >= 500 || code === 'INTERNAL_ERROR') {
-        message = 'Le serveur rencontre une erreur. Le graphe reste enregistré localement.';
-      } else if (!error.response) {
-        message = 'Serveur inaccessible. Vérifiez la connexion et l’URL du serveur.';
-      }
-      Alert.alert('Publication impossible', message);
-    } finally {
-      setPublishingId(null);
-    }
-  }
-
   function formatDate(iso) {
     const d = new Date(iso);
     return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -202,92 +135,60 @@ export default function MyGraphsScreen({ navigation }) {
             hint="Créez un graphe sur le tableau blanc interactif ou importez une liste d’arêtes / matrice."
           />
         }
-        renderItem={({ item }) => {
-          const isPublishing = publishingId === item.id;
-          const isPublished = Boolean(item.remoteId);
-          const isFailed = item.publicationStatus === 'publication_failed';
-
-          return (
-            <TouchableOpacity activeOpacity={0.82} onPress={() => handleOpen(item)}>
-              <Card style={styles.card}>
-                <View style={styles.cardTop}>
-                  <View
-                    style={[
-                      styles.graphIcon,
-                      {
-                        backgroundColor: colors.primarySoft,
-                        borderColor: colors.primaryBorder,
-                        borderRadius: radius.md,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={item.directed ? 'arrow-forward-circle-outline' : 'git-compare-outline'}
-                      size={20}
-                      color={colors.primary}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[typography.h3, { color: colors.text }]} numberOfLines={1}>
-                      {item.name}
-                    </Text>
-                    <Text style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}>
-                      {item.vertices.length} sommets · {item.edges.length} arêtes · {formatDate(item.updatedAt)}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                </View>
-
-                <View style={styles.badgeRow}>
-                  <Badge
-                    label={item.directed ? 'Orienté' : 'Non orienté'}
-                    tone={item.directed ? 'indigo' : 'neutral'}
+        renderItem={({ item }) => (
+          <TouchableOpacity activeOpacity={0.82} onPress={() => handleOpen(item)}>
+            <Card style={styles.card}>
+              <View style={styles.cardTop}>
+                <View
+                  style={[
+                    styles.graphIcon,
+                    {
+                      backgroundColor: colors.primarySoft,
+                      borderColor: colors.primaryBorder,
+                      borderRadius: radius.md,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={item.directed ? 'arrow-forward-circle-outline' : 'git-compare-outline'}
+                    size={20}
+                    color={colors.primary}
                   />
-                  {item.weighted ? <Badge label="Valué" tone="cyan" /> : null}
-                  {isPublished ? (
-                    <Badge label="Publié" tone="success" icon="cloud-done-outline" />
-                  ) : isFailed ? (
-                    <Badge label="Échec pub." tone="warning" icon="alert-circle-outline" />
-                  ) : null}
                 </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[typography.h3, { color: colors.text }]} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <Text style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}>
+                    {item.vertices.length} sommets · {item.edges.length} arêtes · {formatDate(item.updatedAt)}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[
+                    styles.deleteIconBtn,
+                    {
+                      backgroundColor: colors.dangerSoft,
+                      borderColor: colors.dangerBorder,
+                      borderRadius: radius.sm,
+                    },
+                  ]}
+                  onPress={() => handleDelete(item)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                </TouchableOpacity>
+              </View>
 
-                <View style={[styles.cardFooter, { borderTopColor: colors.border }]}>
-                  <Button
-                    label={
-                      isPublishing
-                        ? 'Publication…'
-                        : isPublished
-                          ? 'Publié'
-                          : isFailed
-                            ? 'Réessayer'
-                            : 'Publier'
-                    }
-                    icon={isPublished ? 'checkmark-done-outline' : 'cloud-upload-outline'}
-                    variant={isPublished ? 'ghost' : 'secondary'}
-                    size="sm"
-                    disabled={isPublished || isPublishing}
-                    loading={isPublishing}
-                    onPress={() => handlePublish(item)}
-                  />
-                  <TouchableOpacity
-                    style={[
-                      styles.deleteIconBtn,
-                      {
-                        backgroundColor: colors.dangerSoft,
-                        borderColor: colors.dangerBorder,
-                        borderRadius: radius.sm,
-                      },
-                    ]}
-                    onPress={() => handleDelete(item)}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
-                  </TouchableOpacity>
-                </View>
-              </Card>
-            </TouchableOpacity>
-          );
-        }}
+              <View style={styles.badgeRow}>
+                <Badge
+                  label={item.directed ? 'Orienté' : 'Non orienté'}
+                  tone={item.directed ? 'indigo' : 'neutral'}
+                />
+                {item.weighted ? <Badge label="Valué" tone="cyan" /> : null}
+              </View>
+            </Card>
+          </TouchableOpacity>
+        )}
       />
     </View>
   );
@@ -323,14 +224,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 6,
     marginTop: 10,
-  },
-  cardFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    marginTop: 12,
-    paddingTop: 10,
   },
   deleteIconBtn: {
     width: 34,

@@ -1,6 +1,6 @@
 /**
  * __tests__/graphRepository.test.js
- * Tests unitaires du repository SQLite des graphes (src/db/graphRepository.js)
+ * Tests unitaires du repository SQLite local des graphes (src/db/graphRepository.js)
  */
 
 import {
@@ -12,9 +12,6 @@ import {
   saveDraft,
   loadDraft,
   clearDraft,
-  markGraphPublishing,
-  markGraphPublished,
-  markGraphPublicationFailed,
 } from '../db/graphRepository';
 
 // ── Mock DB SQLite ────────────────────────────────────────────────────────────
@@ -25,24 +22,6 @@ function makeMockDb() {
     _tables: tables,
 
     runAsync: jest.fn(async (sql, params) => {
-      if (sql.includes('publication_status =')) {
-        if (sql.includes("'publishing'")) {
-          const id = params[1];
-          const row = tables.saved_graphs.find((item) => item.id === id);
-          if (row) row.publication_status = 'publishing';
-        } else if (sql.includes("'publication_failed'")) {
-          const id = params[1];
-          const row = tables.saved_graphs.find((item) => item.id === id);
-          if (row) row.publication_status = 'publication_failed';
-        } else if (sql.includes('publication_status =')) {
-          const id = params[2];
-          const row = tables.saved_graphs.find((item) => item.id === id);
-          if (row) {
-            row.remote_id = params[0];
-            row.publication_status = 'published';
-          }
-        }
-      }
       // INSERT saved_graphs
       if (sql.includes('INSERT INTO saved_graphs')) {
         tables.saved_graphs.push({
@@ -52,10 +31,8 @@ function makeMockDb() {
           weighted:      params[3],
           vertices_json: params[4],
           edges_json:    params[5],
-          source:        params[6],
-          remote_id:     params[7],
-          created_at:    params[8],
-          updated_at:    params[9],
+          created_at:    params[6],
+          updated_at:    params[7],
         });
       }
       // UPDATE saved_graphs
@@ -118,7 +95,7 @@ function makeMockDb() {
 // ── createGraph ───────────────────────────────────────────────────────────────
 
 describe('createGraph', () => {
-  test('insère un graphe et retourne l\'objet avec id', async () => {
+  test("insère un graphe et retourne l'objet avec id", async () => {
     const db = makeMockDb();
     const result = await createGraph(db, {
       name: 'Test',
@@ -206,46 +183,6 @@ describe('deleteGraph', () => {
     const created = await createGraph(db, { name: 'À supprimer', directed: false, weighted: false, vertices: [], edges: [] });
     await deleteGraph(db, created.id);
     expect(db._tables.saved_graphs).toHaveLength(0);
-  });
-});
-
-describe('publication state', () => {
-  test('track publishing, published and failed states locally', async () => {
-    const db = makeMockDb();
-    const created = await createGraph(db, {
-      name: 'Publication',
-      directed: false,
-      weighted: false,
-      vertices: ['A'],
-      edges: [],
-    });
-
-    await markGraphPublishing(db, created.id);
-    expect(db._tables.saved_graphs[0].publication_status).toBe('publishing');
-
-    await markGraphPublished(db, created.id, 'remote-123');
-    expect(db._tables.saved_graphs[0].source).toBe('local');
-    expect(db._tables.saved_graphs[0].remote_id).toBe('remote-123');
-    expect(db._tables.saved_graphs[0].publication_status).toBe('published');
-
-    await markGraphPublicationFailed(db, created.id);
-    expect(db._tables.saved_graphs[0].publication_status).toBe('publication_failed');
-  });
-
-  test('identifie une copie publique déjà enregistrée localement', async () => {
-    const db = makeMockDb();
-    await createGraph(db, {
-      name: 'Copie publique',
-      directed: false,
-      weighted: false,
-      vertices: ['A'],
-      edges: [],
-      source: 'remote',
-      remoteId: 'remote-123',
-    });
-
-    const localGraphs = await getAllGraphs(db);
-    expect(localGraphs.some((graph) => graph.remoteId === 'remote-123')).toBe(true);
   });
 });
 

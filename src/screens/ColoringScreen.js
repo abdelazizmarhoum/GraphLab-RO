@@ -19,7 +19,6 @@ import GraphCanvas from '../components/GraphCanvas';
 import { colorGraph, scheduleExams } from '../algorithms/coloring';
 import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
-import useAuthStore from '../store/authStore';
 import useTheme from '../theme/useTheme';
 import { GRAPH_COLOR_PALETTE, MONO_FONT } from '../theme/tokens';
 import {
@@ -132,7 +131,6 @@ export default function ColoringScreen() {
   const db = useSQLiteContext();
   const graph = useGraphStore((state) => state.graph);
   const graphId = useGraphStore((state) => state.savedId);
-  const userId = useAuthStore((state) => state.user?.id ?? null);
   const { colors, radius, typography } = useTheme();
 
   const canvasRef = useRef(null);
@@ -159,7 +157,6 @@ export default function ColoringScreen() {
   function persistResult(type, result) {
     saveHistory(db, {
       graphId,
-      userId,
       graph: result.graph || graph,
       type,
       result,

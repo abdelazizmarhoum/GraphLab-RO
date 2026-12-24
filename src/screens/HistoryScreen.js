@@ -22,7 +22,6 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { getHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
-import useAuthStore from '../store/authStore';
 import useTheme from '../theme/useTheme';
 import { MONO_FONT } from '../theme/tokens';
 import {
@@ -68,7 +67,6 @@ function resultSummary(item) {
 
 export default function HistoryScreen({ navigation }) {
   const db = useSQLiteContext();
-  const userId = useAuthStore((state) => state.user?.id ?? null);
   const loadGraph = useGraphStore((state) => state.loadGraph);
   const { colors, radius, typography } = useTheme();
 
@@ -79,13 +77,13 @@ export default function HistoryScreen({ navigation }) {
   const loadHistory = useCallback(async () => {
     setLoading(true);
     try {
-      setItems(await getHistory(db, userId));
+      setItems(await getHistory(db));
     } catch (error) {
       Alert.alert('Erreur', `Impossible de charger l'historique : ${error.message}`);
     } finally {
       setLoading(false);
     }
-  }, [db, userId]);
+  }, [db]);
 
   useFocusEffect(
     useCallback(() => {

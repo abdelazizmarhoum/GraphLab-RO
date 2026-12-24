@@ -1,5 +1,6 @@
 /**
- * SQLite repository for computation_history.
+ * db/historyRepository.js
+ * SQLite repository for local computation_history.
  */
 
 import 'react-native-get-random-values';
@@ -9,7 +10,6 @@ function rowToHistory(row) {
   return {
     id: row.id,
     graphId: row.graph_id,
-    userId: row.user_id ?? null,
     graph: JSON.parse(row.graph_snapshot_json),
     type: row.type,
     params: row.params_json ? JSON.parse(row.params_json) : null,
@@ -21,26 +21,21 @@ function rowToHistory(row) {
 
 export async function saveHistory(db, {
   graphId = null,
-  userId = null,
   graph,
   type,
   params = null,
   result,
   trace = null,
 }) {
-  if (!userId) {
-    throw new Error('Un utilisateur est requis pour enregistrer l’historique.');
-  }
   const id = uuidv4();
   const createdAt = new Date().toISOString();
   await db.runAsync(
     `INSERT INTO computation_history
-       (id, graph_id, user_id, graph_snapshot_json, type, params_json, result_json, trace_json, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, graph_id, graph_snapshot_json, type, params_json, result_json, trace_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       graphId,
-      userId,
       JSON.stringify(graph),
       type,
       params ? JSON.stringify(params) : null,
@@ -49,15 +44,17 @@ export async function saveHistory(db, {
       createdAt,
     ]
   );
-  return { id, graphId, userId, graph, type, params, result, trace, createdAt };
+  return { id, graphId, graph, type, params, result, trace, createdAt };
 }
 
-export async function getHistory(db, userId = null, limit = 50) {
-  if (!userId) return [];
+export async function getHistory(db, limit = 50) {
   const rows = await db.getAllAsync(
-    'SELECT * FROM computation_history WHERE user_id = ? ORDER BY created_at DESC LIMIT ?',
-    [userId, limit]
+    'SELECT * FROM computation_history ORDER BY created_at DESC LIMIT ?',
+    [limit]
   );
   return rows.map(rowToHistory);
 }
 
+export async function clearHistory(db) {
+  await db.runAsync('DELETE FROM computation_history');
+}

@@ -1,26 +1,26 @@
-import { getHistory, saveHistory } from '../db/historyRepository';
+import { clearHistory, getHistory, saveHistory } from '../db/historyRepository';
 
 function makeHistoryDb() {
-  const rows = [];
+  let rows = [];
   return {
-    rows,
-    runAsync: jest.fn(async (_sql, params) => {
+    get rows() { return rows; },
+    runAsync: jest.fn(async (sql, params = []) => {
+      if (sql.includes('DELETE FROM computation_history')) {
+        rows = [];
+        return;
+      }
       rows.push({
         id: params[0],
         graph_id: params[1],
-        user_id: params[2],
-        graph_snapshot_json: params[3],
-        type: params[4],
-        params_json: params[5],
-        result_json: params[6],
-        trace_json: params[7],
-        created_at: params[8],
+        graph_snapshot_json: params[2],
+        type: params[3],
+        params_json: params[4],
+        result_json: params[5],
+        trace_json: params[6],
+        created_at: params[7],
       });
     }),
-    getAllAsync: jest.fn(async (sql, params = []) => {
-      if (sql.includes('WHERE user_id = ?')) {
-        return rows.filter((row) => row.user_id === params[0]).slice(0, params[1]);
-      }
+    getAllAsync: jest.fn(async (_sql, params = []) => {
       return [...rows].slice(0, params[0] ?? rows.length);
     }),
   };
@@ -39,7 +39,6 @@ test('un résultat et sa trace sont relus depuis SQLite', async () => {
 
   await saveHistory(db, {
     graphId: 'graph-1',
-    userId: 'user-a',
     graph,
     type: 'dijkstra',
     params: { source: 'A', destination: 'B' },
@@ -47,7 +46,7 @@ test('un résultat et sa trace sont relus depuis SQLite', async () => {
     trace,
   });
 
-  const history = await getHistory(db, 'user-a');
+  const history = await getHistory(db);
   expect(history).toHaveLength(1);
   expect(history[0].graph).toEqual(graph);
   expect(history[0].result).toEqual(result);
@@ -55,43 +54,16 @@ test('un résultat et sa trace sont relus depuis SQLite', async () => {
   expect(history[0].params).toEqual({ source: 'A', destination: 'B' });
 });
 
-test('ne retourne pas les résultats d’un autre utilisateur', async () => {
+test('clearHistory vide tout l’historique local', async () => {
   const db = makeHistoryDb();
-  const graph = {
-    directed: false,
-    weighted: false,
-    vertices: ['A'],
-    edges: [],
-  };
-
   await saveHistory(db, {
     graphId: null,
-    userId: 'user-a',
-    graph,
-    type: 'analyze',
-    result: { order: 1 },
-  });
-  await saveHistory(db, {
-    graphId: null,
-    userId: 'user-b',
-    graph,
+    graph: { directed: false, weighted: false, vertices: ['A'], edges: [] },
     type: 'analyze',
     result: { order: 1 },
   });
 
-  expect(await getHistory(db, 'user-a')).toHaveLength(1);
-  expect((await getHistory(db, 'user-a'))[0].userId).toBe('user-a');
-  expect(await getHistory(db, 'user-b')).toHaveLength(1);
-  expect((await getHistory(db, 'user-b'))[0].userId).toBe('user-b');
-});
-
-test('refuse d’enregistrer ou lire l’historique sans propriétaire', async () => {
-  const db = makeHistoryDb();
-  await expect(saveHistory(db, {
-    graphId: null,
-    graph: { directed: false, weighted: false, vertices: [], edges: [] },
-    type: 'analyze',
-    result: { order: 0 },
-  })).rejects.toThrow('utilisateur');
-  await expect(getHistory(db, null)).resolves.toEqual([]);
+  expect(await getHistory(db)).toHaveLength(1);
+  await clearHistory(db);
+  expect(await getHistory(db)).toEqual([]);
 });
