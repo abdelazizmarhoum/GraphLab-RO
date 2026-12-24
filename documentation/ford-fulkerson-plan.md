@@ -1,6 +1,6 @@
 # Ford–Fulkerson / Edmonds–Karp — Analysis & Implementation Plan
 
-> **Status:** Planning & Analysis Only (no code modified yet)  
+> **Status:** ✅ Completed  
 > **Reference:** [Ford–Fulkerson.txt](../Ford–Fulkerson.txt)  
 > **Goal:** Add an interactive, step-by-step **Maximum Flow (Flot Maximal)** module to GraphLab RO with live `f / c` network visualization, residual graph ($G_f$) view, backward-edge explanations, and Max-Flow / Min-Cut verification.
 

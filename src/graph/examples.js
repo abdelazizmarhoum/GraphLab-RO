@@ -87,4 +87,22 @@ export const GRAPH_EXAMPLES = [
       ],
     },
   },
+  {
+    id: 'example-max-flow',
+    name: 'Réseau de flot (Ford–Fulkerson)',
+    description: 'Graphe orienté valué — flot maximal = 13 et coupe minimale.',
+    icon: 'water-outline',
+    graph: {
+      directed: true,
+      weighted: true,
+      vertices: ['s', 'a', 'b', 't'],
+      edges: [
+        { from: 's', to: 'a', weight: 10 },
+        { from: 's', to: 'b', weight: 10 },
+        { from: 'a', to: 'b', weight: 2 },
+        { from: 'a', to: 't', weight: 4 },
+        { from: 'b', to: 't', weight: 9 },
+      ],
+    },
+  },
 ];

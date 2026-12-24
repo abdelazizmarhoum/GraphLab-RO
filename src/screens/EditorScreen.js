@@ -460,46 +460,25 @@ export default function EditorScreen({ navigation, route }) {
           { backgroundColor: colors.surfaceSubtle, borderTopColor: colors.border },
         ]}
       >
-        <TouchableOpacity
-          style={[
-            styles.navBtn,
-            { backgroundColor: colors.primary, borderRadius: radius.sm },
-          ]}
-          onPress={() => navigation.navigate('Analyse')}
-        >
-          <Ionicons name="analytics-outline" size={14} color="#fff" />
-          <Text style={styles.navBtnText} numberOfLines={1}>Analyse</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.navBtn,
-            { backgroundColor: colors.primary, borderRadius: radius.sm },
-          ]}
-          onPress={() => navigation.navigate('PlusCourtChemin')}
-        >
-          <Ionicons name="navigate-outline" size={14} color="#fff" />
-          <Text style={styles.navBtnText} numberOfLines={1}>Chemin</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.navBtn,
-            { backgroundColor: colors.primary, borderRadius: radius.sm },
-          ]}
-          onPress={() => navigation.navigate('Kruskal')}
-        >
-          <Ionicons name="git-branch-outline" size={14} color="#fff" />
-          <Text style={styles.navBtnText} numberOfLines={1}>Kruskal</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.navBtn,
-            { backgroundColor: colors.primary, borderRadius: radius.sm },
-          ]}
-          onPress={() => navigation.navigate('Coloration')}
-        >
-          <Ionicons name="color-palette-outline" size={14} color="#fff" />
-          <Text style={styles.navBtnText} numberOfLines={1}>Couleur</Text>
-        </TouchableOpacity>
+        {[
+          { route: 'Analyse',         icon: 'analytics-outline',     label: 'Analyse' },
+          { route: 'PlusCourtChemin', icon: 'navigate-outline',      label: 'Chemin' },
+          { route: 'Kruskal',         icon: 'git-branch-outline',    label: 'Kruskal' },
+          { route: 'FordFulkerson',   icon: 'water-outline',         label: 'Flot' },
+          { route: 'Coloration',      icon: 'color-palette-outline', label: 'Couleur' },
+        ].map((item) => (
+          <TouchableOpacity
+            key={item.route}
+            style={[
+              styles.navBtn,
+              { backgroundColor: colors.primary, borderRadius: radius.sm },
+            ]}
+            onPress={() => navigation.navigate(item.route)}
+          >
+            <Ionicons name={item.icon} size={15} color="#fff" />
+            <Text style={styles.navBtnText} numberOfLines={1}>{item.label}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       {/* Modal: Add Vertex */}
@@ -780,20 +759,19 @@ const styles = StyleSheet.create({
   navBar: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    gap: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    gap: 6,
   },
   navBtn: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
+    gap: 2,
+    paddingVertical: 7,
+    paddingHorizontal: 3,
   },
-  navBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  navBtnText: { color: '#fff', fontSize: 10, fontWeight: '700' },
 
   overlay: {
     flex: 1,

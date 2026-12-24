@@ -208,6 +208,78 @@ function buildStyle(directed, dark) {
       }
     },
     {
+      selector: 'edge.flow-empty',
+      style: {
+        'line-color': edgeColor,
+        'target-arrow-color': edgeColor,
+        'target-arrow-shape': 'triangle',
+        'width': 2,
+      }
+    },
+    {
+      selector: 'edge.flow-active',
+      style: {
+        'line-color': nodeBg,
+        'target-arrow-color': nodeBg,
+        'target-arrow-shape': 'triangle',
+        'width': 3,
+      }
+    },
+    {
+      selector: 'edge.flow-saturated',
+      style: {
+        'line-color': dark ? '#10B981' : '#059669',
+        'target-arrow-color': dark ? '#10B981' : '#059669',
+        'target-arrow-shape': 'triangle',
+        'width': 3.4,
+      }
+    },
+    {
+      selector: 'edge.flow-path-fwd',
+      style: {
+        'line-color': highlightCol,
+        'target-arrow-color': highlightCol,
+        'target-arrow-shape': 'triangle',
+        'width': 4.2,
+      }
+    },
+    {
+      selector: 'edge.flow-path-bwd',
+      style: {
+        'line-color': '#F59E0B',
+        'target-arrow-color': '#F59E0B',
+        'target-arrow-shape': 'triangle',
+        'line-style': 'dashed',
+        'width': 4,
+      }
+    },
+    {
+      selector: 'edge.residual-bwd',
+      style: {
+        'line-color': '#F59E0B',
+        'target-arrow-color': '#F59E0B',
+        'target-arrow-shape': 'triangle',
+        'line-style': 'dashed',
+        'width': 2.4,
+      }
+    },
+    {
+      selector: 'node.flow-source',
+      style: {
+        'background-color': highlightCol,
+        'border-color': dark ? '#CFFAFE' : '#155E75',
+        'border-width': '3.5px',
+      }
+    },
+    {
+      selector: 'node.flow-sink',
+      style: {
+        'background-color': dark ? '#10B981' : '#059669',
+        'border-color': dark ? '#D1FAE5' : '#065F46',
+        'border-width': '3.5px',
+      }
+    },
+    {
       selector: 'edge.loop',
       style: { 'curve-style': 'loop' }
     },
@@ -359,6 +431,61 @@ function handleMessage(msg) {
           }
         }
         break;
+      case 'SYNC_FLOW_STEP':
+        if (cy) {
+          cy.edges().remove();
+          cy.nodes().removeClass('highlighted flow-source flow-sink');
+          var p = data.payload || {};
+          if (p.source) cy.getElementById(p.source).addClass('flow-source');
+          if (p.sink)   cy.getElementById(p.sink).addClass('flow-sink');
+
+          var pathMap = {};
+          (p.path || []).forEach(function(arc) {
+            pathMap[arc.edgeIndex + ':' + arc.type] = arc;
+          });
+
+          if (p.viewMode === 'residual') {
+            (p.residualArcs || []).forEach(function(arc, idx) {
+              var isOnPath = Boolean(pathMap[arc.edgeIndex + ':' + arc.type]);
+              var cls = arc.type === 'backward'
+                ? (isOnPath ? 'flow-path-bwd' : 'residual-bwd')
+                : (isOnPath ? 'flow-path-fwd' : 'flow-active');
+              cy.add({
+                data: {
+                  id: 'res_' + idx,
+                  source: arc.from,
+                  target: arc.to,
+                  label: (arc.type === 'backward' ? '↩ ' : '') + String(arc.residual),
+                },
+                classes: cls,
+              });
+            });
+          } else {
+            (p.edges || []).forEach(function(e, idx) {
+              var onFwd = Boolean(pathMap[e.edgeIndex + ':forward']);
+              var onBwd = Boolean(pathMap[e.edgeIndex + ':backward']);
+              var cls = onBwd
+                ? 'flow-path-bwd'
+                : onFwd
+                  ? 'flow-path-fwd'
+                  : e.saturated
+                    ? 'flow-saturated'
+                    : e.flow > 0
+                      ? 'flow-active'
+                      : 'flow-empty';
+              cy.add({
+                data: {
+                  id: 'flw_' + idx,
+                  source: e.from,
+                  target: e.to,
+                  label: e.flow + '/' + e.capacity,
+                },
+                classes: cls,
+              });
+            });
+          }
+        }
+        break;
       case 'HIGHLIGHT_COLORING':
         if (cy) {
           var coloring = data.payload || {};
@@ -450,6 +577,9 @@ const GraphCanvas = forwardRef(function GraphCanvas(
     },
     syncMstStep(accepted, current, rejected) {
       send('SYNC_MST_STEP', { accepted, current, rejected });
+    },
+    syncFlowStep(payload) {
+      send('SYNC_FLOW_STEP', payload);
     },
     highlightColoring(coloringMap) {
       send('HIGHLIGHT_COLORING', coloringMap);

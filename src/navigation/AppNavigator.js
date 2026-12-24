@@ -24,10 +24,11 @@ import useTheme from '../theme/useTheme';
 import MyGraphsScreen     from '../screens/MyGraphsScreen';
 import EditorScreen       from '../screens/EditorScreen';
 import SettingsScreen     from '../screens/SettingsScreen';
-import AnalyseScreen      from '../screens/AnalyseScreen';
-import ShortestPathScreen from '../screens/ShortestPathScreen';
-import KruskalScreen      from '../screens/KruskalScreen';
-import ColoringScreen     from '../screens/ColoringScreen';
+import AnalyseScreen       from '../screens/AnalyseScreen';
+import ShortestPathScreen  from '../screens/ShortestPathScreen';
+import KruskalScreen       from '../screens/KruskalScreen';
+import FordFulkersonScreen from '../screens/FordFulkersonScreen';
+import ColoringScreen      from '../screens/ColoringScreen';
 
 const MainTab      = createBottomTabNavigator();
 const GraphesStack = createStackNavigator();
@@ -81,6 +82,11 @@ function GraphesNavigator() {
         name="Kruskal"
         component={KruskalScreen}
         options={{ title: 'Kruskal (ACM)' }}
+      />
+      <GraphesStack.Screen
+        name="FordFulkerson"
+        component={FordFulkersonScreen}
+        options={{ title: 'Flot Maximal' }}
       />
       <GraphesStack.Screen
         name="Coloration"
