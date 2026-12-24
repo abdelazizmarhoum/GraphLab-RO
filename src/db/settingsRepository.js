@@ -47,3 +47,23 @@ export async function getServerUrl(db) {
 export async function setServerUrl(db, url) {
   return setSetting(db, 'server_url', url);
 }
+
+/**
+ * Raccourci : retourne le mode de thème ('system' | 'light' | 'dark').
+ * @param {object} db
+ * @returns {Promise<'system'|'light'|'dark'>}
+ */
+export async function getThemeMode(db) {
+  const val = await getSetting(db, 'theme', 'system');
+  if (val === 'light' || val === 'dark' || val === 'system') return val;
+  return 'system';
+}
+
+/**
+ * Raccourci : enregistre le mode de thème.
+ * @param {object} db
+ * @param {'system'|'light'|'dark'} mode
+ */
+export async function setThemeMode(db, mode) {
+  return setSetting(db, 'theme', mode);
+}

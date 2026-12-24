@@ -1,37 +1,44 @@
 /**
  * screens/EditorScreen.js
- * Éditeur de graphe — Phase 3.
- *
- * Fonctionnalités :
- *   - Éditeur visuel (Cytoscape via GraphCanvas)
- *   - Saisie textuelle (liste d'arêtes ou matrice d'adjacence)
- *   - Basculer orienté / non orienté, valué / non valué
- *   - Ajout / suppression de sommets et arêtes
- *   - Sauvegarde manuelle + auto-save (brouillon)
- *   - Navigation vers Analyse, Plus court chemin, Coloration
+ * Interactive Whiteboard Graph Editor — Modern Precision Lab styled.
  */
 
-import React, {
-  useState, useRef, useEffect, useCallback,
-} from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet,
-  Modal, Alert, Switch, KeyboardAvoidingView,
-  Platform, ActivityIndicator,
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Modal,
+  Alert,
+  Switch,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { Ionicons } from '@expo/vector-icons';
 
-import GraphCanvas      from '../components/GraphCanvas';
-import useGraphStore    from '../store/graphStore';
-import { validateGraph }  from '../graph/validate';
+import GraphCanvas from '../components/GraphCanvas';
+import useGraphStore from '../store/graphStore';
+import useTheme from '../theme/useTheme';
+import { MONO_FONT } from '../theme/tokens';
+import { validateGraph } from '../graph/validate';
 import { parseEdgeList, parseAdjacencyMatrix } from '../graph/parser';
 import {
   createGraph as dbCreateGraph,
-  updateGraph  as dbUpdateGraph,
-  saveDraft, loadDraft, clearDraft,
+  updateGraph as dbUpdateGraph,
+  saveDraft,
+  loadDraft,
+  clearDraft,
 } from '../db/graphRepository';
+import {
+  Banner,
+  Button,
+  SegmentedControl,
+} from '../components/ui/Primitives';
 
-// ── Constantes ────────────────────────────────────────────────────────────────
 const MODES = {
   VIEW:       'view',
   ADD_VERTEX: 'addVertex',
@@ -41,62 +48,63 @@ const MODES = {
 
 export default function EditorScreen({ navigation, route }) {
   const db = useSQLiteContext();
+  const { colors, radius, typography } = useTheme();
 
   // Zustand
-  const graph      = useGraphStore((s) => s.graph);
-  const graphName  = useGraphStore((s) => s.graphName);
-  const savedId    = useGraphStore((s) => s.savedId);
-  const isDirty    = useGraphStore((s) => s.isDirty);
-  const storeLoad  = useGraphStore((s) => s.loadGraph);
-  const storeAddV  = useGraphStore((s) => s.addVertex);
-  const storeRemV  = useGraphStore((s) => s.removeVertex);
-  const storeAddE  = useGraphStore((s) => s.addEdge);
-  const storeRemE  = useGraphStore((s) => s.removeEdge);
-  const storeName  = useGraphStore((s) => s.setGraphName);
-  const storeDir   = useGraphStore((s) => s.setDirected);
-  const storeWgt   = useGraphStore((s) => s.setWeighted);
-  const markSaved  = useGraphStore((s) => s.markSaved);
+  const graph     = useGraphStore((s) => s.graph);
+  const graphName = useGraphStore((s) => s.graphName);
+  const savedId   = useGraphStore((s) => s.savedId);
+  const isDirty   = useGraphStore((s) => s.isDirty);
+  const storeLoad = useGraphStore((s) => s.loadGraph);
+  const storeAddV = useGraphStore((s) => s.addVertex);
+  const storeRemV = useGraphStore((s) => s.removeVertex);
+  const storeAddE = useGraphStore((s) => s.addEdge);
+  const storeRemE = useGraphStore((s) => s.removeEdge);
+  const storeName = useGraphStore((s) => s.setGraphName);
+  const storeDir  = useGraphStore((s) => s.setDirected);
+  const storeWgt  = useGraphStore((s) => s.setWeighted);
+  const markSaved = useGraphStore((s) => s.markSaved);
 
   // UI state
-  const canvasRef         = useRef(null);
-  const autoSaveTimer     = useRef(null);
-  const draftChecked      = useRef(false);
-  const [mode, setMode]   = useState(MODES.VIEW);
+  const canvasRef     = useRef(null);
+  const autoSaveTimer = useRef(null);
+  const draftChecked  = useRef(false);
+  const [mode, setMode]     = useState(MODES.VIEW);
   const [saving, setSaving] = useState(false);
 
   // Modals
-  const [showTextInput, setShowTextInput]   = useState(
+  const [showTextInput, setShowTextInput] = useState(
     Boolean(route?.params?.openTextInput)
   );
-  const [textMode, setTextMode]             = useState('edgeList'); // 'edgeList' | 'matrix'
+  const [textMode, setTextMode]             = useState('edgeList');
   const [textValue, setTextValue]           = useState('');
   const [textError, setTextError]           = useState('');
   const [importDirected, setImportDirected] = useState(false);
   const [importWeighted, setImportWeighted] = useState(false);
 
-  const [showVertexModal, setShowVertexModal] = useState(false);
-  const [newVertexName, setNewVertexName]     = useState('');
+  const [showVertexModal, setShowVertexModal]   = useState(false);
+  const [newVertexName, setNewVertexName]       = useState('');
   const [pendingCanvasPos, setPendingCanvasPos] = useState(null);
 
-  const [showEdgeModal, setShowEdgeModal]   = useState(false);
-  const [pendingEdge, setPendingEdge]       = useState(null);
-  const [edgeWeight, setEdgeWeight]         = useState('');
+  const [showEdgeModal, setShowEdgeModal] = useState(false);
+  const [pendingEdge, setPendingEdge]     = useState(null);
+  const [edgeWeight, setEdgeWeight]       = useState('');
 
-  const [showNameModal, setShowNameModal]   = useState(false);
-  const [nameInput, setNameInput]           = useState('');
+  const [showNameModal, setShowNameModal] = useState(false);
+  const [nameInput, setNameInput]         = useState('');
 
-  // ── Auto-save (brouillon) toutes les 5 secondes si dirty ─────────────────
+  // Auto-save draft every 5s when dirty
   const scheduleAutoSave = useCallback(() => {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(async () => {
       try {
         await saveDraft(db, {
           graphId: savedId,
-          name:    graphName,
+          name: graphName,
           directed: graph.directed,
           weighted: graph.weighted,
           vertices: graph.vertices,
-          edges:    graph.edges,
+          edges: graph.edges,
         });
       } catch (err) {
         console.warn('[editor] Échec de sauvegarde du brouillon :', err.message);
@@ -104,13 +112,11 @@ export default function EditorScreen({ navigation, route }) {
     }, 5000);
   }, [db, graph, graphName, savedId]);
 
-  // ── Synchronise le canvas à chaque changement du graphe ─────────────────
   useEffect(() => {
     canvasRef.current?.setGraph(graph);
     if (isDirty) scheduleAutoSave();
   }, [graph, graphName, savedId, isDirty, scheduleAutoSave]);
 
-  // ── Restore a draft when the user starts a new editor session ────────────
   useEffect(() => {
     let active = true;
 
@@ -164,12 +170,10 @@ export default function EditorScreen({ navigation, route }) {
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
   }, []);
 
-  // ── Mode canvas ───────────────────────────────────────────────────────────
   useEffect(() => {
     canvasRef.current?.setMode(mode);
   }, [mode]);
 
-  // ── Handlers canvas ───────────────────────────────────────────────────────
   function handleCanvasTap({ x, y }) {
     if (mode !== MODES.ADD_VERTEX) return;
     setPendingCanvasPos({ x, y });
@@ -178,15 +182,11 @@ export default function EditorScreen({ navigation, route }) {
   }
 
   function handleVertexTap({ id, action }) {
-    if (action === 'deleted') {
-      storeRemV(id);
-    }
+    if (action === 'deleted') storeRemV(id);
   }
 
   function handleEdgeTap({ from, to, action }) {
-    if (action === 'deleted') {
-      storeRemE(from, to);
-    }
+    if (action === 'deleted') storeRemE(from, to);
   }
 
   function handleEdgeRequest({ from, to }) {
@@ -199,7 +199,6 @@ export default function EditorScreen({ navigation, route }) {
     }
   }
 
-  // ── Ajout de sommet ───────────────────────────────────────────────────────
   function confirmAddVertex() {
     const id = newVertexName.trim();
     if (!id) return;
@@ -213,7 +212,6 @@ export default function EditorScreen({ navigation, route }) {
     setNewVertexName('');
   }
 
-  // ── Ajout d'arête ─────────────────────────────────────────────────────────
   function confirmAddEdge(from, to, weight) {
     storeAddE(from, to, weight);
     canvasRef.current?.addEdge(from, to, weight);
@@ -232,7 +230,6 @@ export default function EditorScreen({ navigation, route }) {
     confirmAddEdge(pendingEdge.from, pendingEdge.to, w);
   }
 
-  // ── Import texte ──────────────────────────────────────────────────────────
   function handleTextImport() {
     setTextError('');
     const result = textMode === 'edgeList'
@@ -255,10 +252,9 @@ export default function EditorScreen({ navigation, route }) {
     setTextValue('');
   }
 
-  // ── Sauvegarde ────────────────────────────────────────────────────────────
   async function handleSave() {
-    if (!graphName.trim()) {
-      setNameInput('');
+    if (!graphName.trim() || graphName === 'Nouveau graphe') {
+      setNameInput(graphName === 'Nouveau graphe' ? '' : graphName);
       setShowNameModal(true);
       return;
     }
@@ -274,7 +270,7 @@ export default function EditorScreen({ navigation, route }) {
           directed: graph.directed,
           weighted: graph.weighted,
           vertices: graph.vertices,
-          edges:    graph.edges,
+          edges: graph.edges,
         });
         markSaved(savedId);
       } else {
@@ -283,7 +279,7 @@ export default function EditorScreen({ navigation, route }) {
           directed: graph.directed,
           weighted: graph.weighted,
           vertices: graph.vertices,
-          edges:    graph.edges,
+          edges: graph.edges,
         });
         storeName(name);
         markSaved(saved.id);
@@ -303,62 +299,83 @@ export default function EditorScreen({ navigation, route }) {
     doSave(n);
   }
 
-  // ── Navigation ────────────────────────────────────────────────────────────
-  function goToAnalysis() {
-    navigation.navigate('Analyse');
-  }
-
-  function goToShortestPath() {
-    navigation.navigate('PlusCourtChemin');
-  }
-
-  function goToColoring() {
-    navigation.navigate('Coloration');
-  }
-
-  function openTextImport(mode = 'edgeList') {
-    setTextMode(mode);
+  function openTextImport(initialMode = 'edgeList') {
+    setTextMode(initialMode);
     setImportDirected(graph.directed);
     setImportWeighted(graph.weighted);
     setShowTextInput(true);
   }
 
-  // ── Rendu ─────────────────────────────────────────────────────────────────
-  return (
-    <View style={styles.container}>
+  const tools = [
+    { key: MODES.VIEW,       icon: 'hand-left-outline',  title: 'Vue' },
+    { key: MODES.ADD_VERTEX, icon: 'add-circle-outline', title: 'Sommet' },
+    { key: MODES.ADD_EDGE,   icon: 'git-commit-outline', title: 'Arête' },
+    { key: MODES.DELETE,     icon: 'trash-outline',      title: 'Suppr' },
+  ];
 
-      {/* ── Barre d'options (orienté / valué) ── */}
-      <View style={styles.optionsBar}>
+  return (
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
+      {/* Top Options Bar */}
+      <View
+        style={[
+          styles.optionsBar,
+          { backgroundColor: colors.surface, borderBottomColor: colors.border },
+        ]}
+      >
         <View style={styles.toggle}>
-          <Text style={styles.toggleLabel}>Orienté</Text>
+          <Text style={[styles.toggleLabel, { color: colors.textSecondary }]}>Orienté</Text>
           <Switch
             value={graph.directed}
             onValueChange={storeDir}
-            trackColor={{ true: '#1a56db' }}
+            trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
             thumbColor="#fff"
           />
         </View>
         <View style={styles.toggle}>
-          <Text style={styles.toggleLabel}>Valué</Text>
+          <Text style={[styles.toggleLabel, { color: colors.textSecondary }]}>Valué</Text>
           <Switch
             value={graph.weighted}
             onValueChange={storeWgt}
-            trackColor={{ true: '#1a56db' }}
+            trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
             thumbColor="#fff"
           />
         </View>
+
         <TouchableOpacity
-          style={[styles.iconBtn, isDirty && styles.iconBtnDirty]}
+          style={[
+            styles.saveBtn,
+            {
+              backgroundColor: isDirty ? colors.primary : colors.surfaceSubtle,
+              borderColor: isDirty ? colors.primary : colors.border,
+              borderRadius: radius.sm,
+            },
+          ]}
           onPress={handleSave}
           disabled={saving}
         >
-          {saving
-            ? <ActivityIndicator size="small" color="#fff" />
-            : <Text style={styles.iconBtnText}>{isDirty ? '💾*' : '💾'}</Text>}
+          {saving ? (
+            <ActivityIndicator size="small" color={isDirty ? '#fff' : colors.primary} />
+          ) : (
+            <>
+              <Ionicons
+                name={isDirty ? 'save' : 'checkmark-done-outline'}
+                size={15}
+                color={isDirty ? '#fff' : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.saveBtnText,
+                  { color: isDirty ? '#fff' : colors.textSecondary },
+                ]}
+              >
+                {isDirty ? 'Sauver' : 'OK'}
+              </Text>
+            </>
+          )}
         </TouchableOpacity>
       </View>
 
-      {/* ── Canvas Cytoscape ── */}
+      {/* Interactive Whiteboard Canvas */}
       <View style={styles.canvas}>
         <GraphCanvas
           ref={canvasRef}
@@ -367,61 +384,144 @@ export default function EditorScreen({ navigation, route }) {
           onEdgeTap={handleEdgeTap}
           onEdgeRequest={handleEdgeRequest}
         />
+
+        {/* Compact Graph Counter Pill */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.canvasPill,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: radius.pill,
+            },
+          ]}
+        >
+          <Text style={[styles.canvasPillText, { color: colors.textSecondary }]}>
+            {graphName} · |V|={graph.vertices.length} · |E|={graph.edges.length}
+          </Text>
+        </View>
       </View>
 
-      {/* ── Barre d'outils d'édition ── */}
-      <View style={styles.toolbar}>
-        {[
-          { key: MODES.VIEW,       label: '👆', title: 'Vue' },
-          { key: MODES.ADD_VERTEX, label: '＋◯', title: 'Sommet' },
-          { key: MODES.ADD_EDGE,   label: '＋→', title: 'Arête' },
-          { key: MODES.DELETE,     label: '🗑', title: 'Suppr' },
-        ].map((btn) => (
-          <TouchableOpacity
-            key={btn.key}
-            style={[styles.toolBtn, mode === btn.key && styles.toolBtnActive]}
-            onPress={() => setMode(btn.key)}
-          >
-            <Text style={styles.toolBtnIcon}>{btn.label}</Text>
-            <Text style={[styles.toolBtnLabel, mode === btn.key && styles.toolBtnLabelActive]}>
-              {btn.title}
-            </Text>
-          </TouchableOpacity>
-        ))}
+      {/* Whiteboard Toolbar */}
+      <View
+        style={[
+          styles.toolbar,
+          { backgroundColor: colors.surface, borderTopColor: colors.border },
+        ]}
+      >
+        {tools.map((btn) => {
+          const active = mode === btn.key;
+          const isDelete = btn.key === MODES.DELETE;
+          const activeBg = isDelete ? colors.dangerSoft : colors.primarySoft;
+          const activeColor = isDelete ? colors.danger : colors.primary;
+          return (
+            <TouchableOpacity
+              key={btn.key}
+              style={[
+                styles.toolBtn,
+                { borderRadius: radius.sm },
+                active && { backgroundColor: activeBg },
+              ]}
+              onPress={() => setMode(btn.key)}
+            >
+              <Ionicons
+                name={btn.icon}
+                size={19}
+                color={active ? activeColor : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.toolBtnLabel,
+                  { color: active ? activeColor : colors.textMuted },
+                  active && { fontWeight: '700' },
+                ]}
+              >
+                {btn.title}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
 
-        <View style={styles.toolSep} />
+        <View style={[styles.toolSep, { backgroundColor: colors.border }]} />
 
-        <TouchableOpacity style={styles.toolBtn} onPress={() => openTextImport()}>
-          <Text style={styles.toolBtnIcon}>📝</Text>
-          <Text style={styles.toolBtnLabel}>Texte</Text>
+        <TouchableOpacity
+          style={[styles.toolBtn, { borderRadius: radius.sm }]}
+          onPress={() => openTextImport()}
+        >
+          <Ionicons name="code-slash-outline" size={19} color={colors.textSecondary} />
+          <Text style={[styles.toolBtnLabel, { color: colors.textMuted }]}>Texte</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.toolBtn} onPress={() => canvasRef.current?.resetLayout()}>
-          <Text style={styles.toolBtnIcon}>⟳</Text>
-          <Text style={styles.toolBtnLabel}>Layout</Text>
+        <TouchableOpacity
+          style={[styles.toolBtn, { borderRadius: radius.sm }]}
+          onPress={() => canvasRef.current?.resetLayout()}
+        >
+          <Ionicons name="refresh-outline" size={19} color={colors.textSecondary} />
+          <Text style={[styles.toolBtnLabel, { color: colors.textMuted }]}>Layout</Text>
         </TouchableOpacity>
       </View>
 
-      {/* ── Boutons de navigation vers les algorithmes ── */}
-      <View style={styles.navBar}>
-        <TouchableOpacity style={styles.navBtn} onPress={goToAnalysis}>
+      {/* Algorithm Action Dock */}
+      <View
+        style={[
+          styles.navBar,
+          { backgroundColor: colors.surfaceSubtle, borderTopColor: colors.border },
+        ]}
+      >
+        <TouchableOpacity
+          style={[
+            styles.navBtn,
+            { backgroundColor: colors.primary, borderRadius: radius.sm },
+          ]}
+          onPress={() => navigation.navigate('Analyse')}
+        >
+          <Ionicons name="analytics-outline" size={15} color="#fff" />
           <Text style={styles.navBtnText}>Analyser</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navBtn} onPress={goToShortestPath}>
+        <TouchableOpacity
+          style={[
+            styles.navBtn,
+            { backgroundColor: colors.primary, borderRadius: radius.sm },
+          ]}
+          onPress={() => navigation.navigate('PlusCourtChemin')}
+        >
+          <Ionicons name="navigate-outline" size={15} color="#fff" />
           <Text style={styles.navBtnText}>+ Court Chemin</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.navBtn} onPress={goToColoring}>
+        <TouchableOpacity
+          style={[
+            styles.navBtn,
+            { backgroundColor: colors.primary, borderRadius: radius.sm },
+          ]}
+          onPress={() => navigation.navigate('Coloration')}
+        >
+          <Ionicons name="color-palette-outline" size={15} color="#fff" />
           <Text style={styles.navBtnText}>Coloration</Text>
         </TouchableOpacity>
       </View>
 
-      {/* ── Modal : ajout de sommet ── */}
+      {/* Modal: Add Vertex */}
       <Modal visible={showVertexModal} transparent animationType="fade">
-        <View style={styles.overlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Nouveau sommet</Text>
+        <View style={[styles.overlay, { backgroundColor: colors.backdrop }]}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[typography.h2, { color: colors.text }]}>Nouveau sommet</Text>
             <TextInput
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.border,
+                  color: colors.text,
+                  borderRadius: radius.md,
+                },
+              ]}
               placeholder="Nom du sommet (ex: A)"
+              placeholderTextColor={colors.textMuted}
               autoFocus
               value={newVertexName}
               onChangeText={setNewVertexName}
@@ -429,28 +529,48 @@ export default function EditorScreen({ navigation, route }) {
               autoCapitalize="characters"
             />
             <View style={styles.modalRow}>
-              <TouchableOpacity style={styles.modalCancel} onPress={() => setShowVertexModal(false)}>
-                <Text style={styles.modalCancelText}>Annuler</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalConfirm} onPress={confirmAddVertex}>
-                <Text style={styles.modalConfirmText}>Ajouter</Text>
-              </TouchableOpacity>
+              <Button
+                label="Annuler"
+                variant="outline"
+                onPress={() => setShowVertexModal(false)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                label="Ajouter"
+                icon="add"
+                onPress={confirmAddVertex}
+                style={{ flex: 1 }}
+              />
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* ── Modal : poids de l'arête ── */}
+      {/* Modal: Edge Weight */}
       <Modal visible={showEdgeModal} transparent animationType="fade">
-        <View style={styles.overlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Poids de l&apos;arête</Text>
-            <Text style={styles.modalSub}>
-              {pendingEdge?.from} → {pendingEdge?.to}
+        <View style={[styles.overlay, { backgroundColor: colors.backdrop }]}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[typography.h2, { color: colors.text }]}>Poids de l&apos;arête</Text>
+            <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
+              {pendingEdge?.from} {graph.directed ? '→' : '—'} {pendingEdge?.to}
             </Text>
             <TextInput
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.border,
+                  color: colors.text,
+                  borderRadius: radius.md,
+                },
+              ]}
               placeholder="ex: 4 ou -2"
+              placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
               autoFocus
               value={edgeWeight}
@@ -458,71 +578,103 @@ export default function EditorScreen({ navigation, route }) {
               onSubmitEditing={submitEdgeWeight}
             />
             <View style={styles.modalRow}>
-              <TouchableOpacity style={styles.modalCancel} onPress={() => { setShowEdgeModal(false); setPendingEdge(null); }}>
-                <Text style={styles.modalCancelText}>Annuler</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalConfirm} onPress={submitEdgeWeight}>
-                <Text style={styles.modalConfirmText}>Confirmer</Text>
-              </TouchableOpacity>
+              <Button
+                label="Annuler"
+                variant="outline"
+                onPress={() => {
+                  setShowEdgeModal(false);
+                  setPendingEdge(null);
+                }}
+                style={{ flex: 1 }}
+              />
+              <Button
+                label="Confirmer"
+                icon="checkmark"
+                onPress={submitEdgeWeight}
+                style={{ flex: 1 }}
+              />
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* ── Modal : nom du graphe ── */}
+      {/* Modal: Graph Name */}
       <Modal visible={showNameModal} transparent animationType="fade">
-        <View style={styles.overlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Nom du graphe</Text>
+        <View style={[styles.overlay, { backgroundColor: colors.backdrop }]}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[typography.h2, { color: colors.text }]}>Nom du graphe</Text>
             <TextInput
-              style={styles.modalInput}
+              style={[
+                styles.modalInput,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.border,
+                  color: colors.text,
+                  borderRadius: radius.md,
+                },
+              ]}
               placeholder="ex: Graphe exercice 1"
+              placeholderTextColor={colors.textMuted}
               autoFocus
               value={nameInput}
               onChangeText={setNameInput}
               onSubmitEditing={confirmName}
             />
             <View style={styles.modalRow}>
-              <TouchableOpacity style={styles.modalCancel} onPress={() => setShowNameModal(false)}>
-                <Text style={styles.modalCancelText}>Annuler</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalConfirm} onPress={confirmName}>
-                <Text style={styles.modalConfirmText}>Sauvegarder</Text>
-              </TouchableOpacity>
+              <Button
+                label="Annuler"
+                variant="outline"
+                onPress={() => setShowNameModal(false)}
+                style={{ flex: 1 }}
+              />
+              <Button
+                label="Sauvegarder"
+                icon="save-outline"
+                onPress={confirmName}
+                style={{ flex: 1 }}
+              />
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* ── Modal : saisie textuelle ── */}
+      {/* Modal: Textual Import */}
       <Modal visible={showTextInput} transparent animationType="slide">
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <View style={styles.textModalContainer}>
-            <View style={styles.textModalCard}>
-              <Text style={styles.modalTitle}>Import textuel</Text>
+          <View style={[styles.textModalContainer, { backgroundColor: colors.backdrop }]}>
+            <View
+              style={[
+                styles.textModalCard,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <View style={[styles.modalHandle, { backgroundColor: colors.borderStrong }]} />
+              <Text style={[typography.h2, { color: colors.text, marginBottom: 12 }]}>
+                Import textuel
+              </Text>
 
-              {/* Onglets liste / matrice */}
-              <View style={styles.tabRow}>
-                {[
-                  { key: 'edgeList', label: 'Liste d\'arêtes' },
-                  { key: 'matrix',   label: 'Matrice' },
-                ].map((tab) => (
-                  <TouchableOpacity
-                    key={tab.key}
-                    style={[styles.tab, textMode === tab.key && styles.tabActive]}
-                    onPress={() => { setTextMode(tab.key); setTextError(''); }}
-                  >
-                    <Text style={[styles.tabText, textMode === tab.key && styles.tabTextActive]}>
-                      {tab.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              <SegmentedControl
+                value={textMode}
+                onChange={(val) => {
+                  setTextMode(val);
+                  setTextError('');
+                }}
+                options={[
+                  { value: 'edgeList', label: "Liste d'arêtes", icon: 'list-outline' },
+                  { value: 'matrix',   label: 'Matrice',        icon: 'grid-outline' },
+                ]}
+                style={{ marginBottom: 10 }}
+              />
 
-              <Text style={styles.hint}>
+              <Text style={[typography.caption, { color: colors.textMuted, marginBottom: 8 }]}>
                 {textMode === 'edgeList'
                   ? 'Formats : A-B  |  A->B  |  A-B:4  |  A->B:-2'
                   : 'Lignes de nombres séparés par espaces. Première ligne optionnelle = noms de sommets.'}
@@ -531,20 +683,20 @@ export default function EditorScreen({ navigation, route }) {
               {textMode === 'matrix' && (
                 <View style={styles.importOptions}>
                   <View style={styles.toggle}>
-                    <Text style={styles.toggleLabel}>Orienté</Text>
+                    <Text style={[styles.toggleLabel, { color: colors.textSecondary }]}>Orienté</Text>
                     <Switch
                       value={importDirected}
                       onValueChange={setImportDirected}
-                      trackColor={{ true: '#1a56db' }}
+                      trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
                       thumbColor="#fff"
                     />
                   </View>
                   <View style={styles.toggle}>
-                    <Text style={styles.toggleLabel}>Valué</Text>
+                    <Text style={[styles.toggleLabel, { color: colors.textSecondary }]}>Valué</Text>
                     <Switch
                       value={importWeighted}
                       onValueChange={setImportWeighted}
-                      trackColor={{ true: '#1a56db' }}
+                      trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
                       thumbColor="#fff"
                     />
                   </View>
@@ -552,34 +704,52 @@ export default function EditorScreen({ navigation, route }) {
               )}
 
               <TextInput
-                style={styles.textArea}
+                style={[
+                  styles.textArea,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.border,
+                    color: colors.text,
+                    borderRadius: radius.md,
+                  },
+                ]}
                 multiline
                 value={textValue}
-                onChangeText={(v) => { setTextValue(v); setTextError(''); }}
-                placeholder={textMode === 'edgeList'
-                  ? 'A->B:3\nB->C:1\nA->C:7'
-                  : 'A B C\n0 1 1\n1 0 1\n1 1 0'}
-                placeholderTextColor="#9ca3af"
+                onChangeText={(v) => {
+                  setTextValue(v);
+                  setTextError('');
+                }}
+                placeholder={
+                  textMode === 'edgeList'
+                    ? 'A->B:3\nB->C:1\nA->C:7'
+                    : 'A B C\n0 1 1\n1 0 1\n1 1 0'
+                }
+                placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
               />
 
               {!!textError && (
-                <View style={styles.errorBox}>
-                  <Text style={styles.errorText}>{textError}</Text>
-                </View>
+                <Banner tone="danger" message={textError} style={{ marginBottom: 10 }} />
               )}
 
               <View style={styles.modalRow}>
-                <TouchableOpacity
-                  style={styles.modalCancel}
-                  onPress={() => { setShowTextInput(false); setTextValue(''); setTextError(''); }}
-                >
-                  <Text style={styles.modalCancelText}>Annuler</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.modalConfirm} onPress={handleTextImport}>
-                  <Text style={styles.modalConfirmText}>Importer</Text>
-                </TouchableOpacity>
+                <Button
+                  label="Annuler"
+                  variant="outline"
+                  onPress={() => {
+                    setShowTextInput(false);
+                    setTextValue('');
+                    setTextError('');
+                  }}
+                  style={{ flex: 1 }}
+                />
+                <Button
+                  label="Importer"
+                  icon="download-outline"
+                  onPress={handleTextImport}
+                  style={{ flex: 1 }}
+                />
               </View>
             </View>
           </View>
@@ -589,142 +759,136 @@ export default function EditorScreen({ navigation, route }) {
   );
 }
 
-// ── Styles ────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  flex:        { flex: 1 },
-  container:   { flex: 1, backgroundColor: '#f0f4f8' },
+  flex: { flex: 1 },
+  container: { flex: 1 },
 
   optionsBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-    gap: 16,
+    gap: 14,
   },
-  toggle:      { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  toggleLabel: { fontSize: 13, fontWeight: '600', color: '#374151' },
-  iconBtn: {
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  toggleLabel: { fontSize: 12, fontWeight: '600' },
+  saveBtn: {
     marginLeft: 'auto',
-    backgroundColor: '#6b7280',
-    borderRadius: 8,
-    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    paddingHorizontal: 11,
     paddingVertical: 6,
   },
-  iconBtnDirty: { backgroundColor: '#1a56db' },
-  iconBtnText:  { fontSize: 16 },
+  saveBtnText: { fontSize: 12, fontWeight: '700' },
 
-  canvas: { flex: 1 },
+  canvas: { flex: 1, position: 'relative' },
+  canvasPill: {
+    position: 'absolute',
+    top: 10,
+    left: 12,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    opacity: 0.92,
+  },
+  canvasPillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    fontFamily: MONO_FONT,
+  },
 
   toolbar: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
     borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
     paddingHorizontal: 8,
     paddingVertical: 6,
     alignItems: 'center',
+    justifyContent: 'space-around',
   },
   toolBtn: {
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    minWidth: 48,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    minWidth: 50,
   },
-  toolBtnActive:  { backgroundColor: '#eff6ff' },
-  toolBtnIcon:    { fontSize: 18 },
-  toolBtnLabel:   { fontSize: 10, color: '#6b7280', marginTop: 2 },
-  toolBtnLabelActive: { color: '#1a56db', fontWeight: '700' },
-  toolSep: { width: 1, height: 32, backgroundColor: '#e5e7eb', marginHorizontal: 4 },
+  toolBtnLabel: { fontSize: 10, marginTop: 2 },
+  toolSep: { width: 1, height: 28, marginHorizontal: 2 },
 
   navBar: {
     flexDirection: 'row',
-    backgroundColor: '#1a56db',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
+    borderTopWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     gap: 8,
   },
   navBtn: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: 8,
-    paddingVertical: 8,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
   },
   navBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
 
-  // Modals
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   modalCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
+    borderRadius: 18,
+    borderWidth: 1,
     padding: 20,
     width: '100%',
     maxWidth: 360,
   },
-  modalTitle:       { fontSize: 17, fontWeight: '700', color: '#111827', marginBottom: 4 },
-  modalSub:         { fontSize: 13, color: '#6b7280', marginBottom: 12 },
   modalInput: {
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    padding: 10,
-    fontSize: 15,
-    color: '#111827',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    marginTop: 12,
     marginBottom: 16,
-    marginTop: 8,
   },
-  modalRow:         { flexDirection: 'row', gap: 10 },
-  modalCancel:      { flex: 1, padding: 12, borderRadius: 8, backgroundColor: '#f3f4f6', alignItems: 'center' },
-  modalCancelText:  { color: '#374151', fontWeight: '600' },
-  modalConfirm:     { flex: 1, padding: 12, borderRadius: 8, backgroundColor: '#1a56db', alignItems: 'center' },
-  modalConfirmText: { color: '#fff', fontWeight: '600' },
+  modalRow: { flexDirection: 'row', gap: 10 },
 
-  // Modal texte
   textModalContainer: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.4)',
   },
   textModalCard: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderTopWidth: 1,
     padding: 20,
-    maxHeight: '85%',
+    paddingBottom: 26,
+    maxHeight: '88%',
   },
-  tabRow:        { flexDirection: 'row', marginBottom: 12, gap: 8 },
-  tab:           { flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: '#f3f4f6', alignItems: 'center' },
-  tabActive:     { backgroundColor: '#1a56db' },
-  tabText:       { fontSize: 13, fontWeight: '600', color: '#6b7280' },
-  tabTextActive: { color: '#fff' },
-  hint:          { fontSize: 12, color: '#9ca3af', marginBottom: 8 },
+  modalHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
   importOptions: {
     flexDirection: 'row',
     gap: 20,
-    marginBottom: 8,
+    marginBottom: 10,
   },
   textArea: {
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    padding: 10,
+    padding: 12,
     fontSize: 13,
-    color: '#111827',
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    fontFamily: MONO_FONT,
     minHeight: 140,
     textAlignVertical: 'top',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  errorBox:  { backgroundColor: '#fef2f2', borderRadius: 8, padding: 10, marginBottom: 10, borderWidth: 1, borderColor: '#fecaca' },
-  errorText: { color: '#dc2626', fontSize: 12 },
 });

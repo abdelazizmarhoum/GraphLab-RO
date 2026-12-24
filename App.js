@@ -4,7 +4,7 @@
  *
  * Responsabilités :
  *   1. Fournir SQLiteProvider (expo-sqlite) à toute l'arborescence.
- *   2. Restaurer la session locale au démarrage (sans réseau).
+ *   2. Restaurer le thème (system/light/dark) et la session locale au démarrage.
  *   3. Configurer l'URL du serveur et l'intercepteur 401 sur Axios.
  *   4. Monter AppNavigator (Auth ou MainTabs selon authStore).
  */
@@ -17,31 +17,38 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { runMigrations } from './src/db/migrations';
 import { restoreSession } from './src/utils/authService';
 import { setBaseURL, setUnauthorizedHandler } from './src/utils/api';
-import { getServerUrl } from './src/db/settingsRepository';
+import { getServerUrl, getThemeMode } from './src/db/settingsRepository';
 import useAuthStore from './src/store/authStore';
+import useThemeStore from './src/store/themeStore';
+import useTheme from './src/theme/useTheme';
 
-// ── Composant interne : accès au contexte SQLite ──────────────────────────────
 function AppBootstrap() {
-  const db         = useSQLiteContext();
-  const authLogin  = useAuthStore((s) => s.login);
-  const authLogout = useAuthStore((s) => s.logout);
-  const setLoaded  = useAuthStore((s) => s.setLoaded);
+  const db           = useSQLiteContext();
+  const authLogin    = useAuthStore((s) => s.login);
+  const authLogout   = useAuthStore((s) => s.logout);
+  const setLoaded    = useAuthStore((s) => s.setLoaded);
+  const setThemeMode = useThemeStore((s) => s.setMode);
+  const { isDark }   = useTheme();
 
   useEffect(() => {
     async function bootstrap() {
       try {
-        // 1. Lire l'URL du serveur et l'injecter dans Axios
+        // 1. Restaurer la préférence de thème
+        const savedTheme = await getThemeMode(db);
+        setThemeMode(savedTheme);
+
+        // 2. Lire l'URL du serveur et l'injecter dans Axios
         const url = await getServerUrl(db);
         setBaseURL(url);
 
-        // 2. Gestionnaire 401 global
+        // 3. Gestionnaire 401 global
         setUnauthorizedHandler(async () => {
           const { clearSession } = await import('./src/db/sessionRepository');
           await clearSession(db);
           authLogout();
         });
 
-        // 3. Restaurer la session depuis SQLite (hors-ligne)
+        // 4. Restaurer la session depuis SQLite (hors-ligne)
         const session = await restoreSession(db);
         if (session) {
           authLogin(
@@ -58,12 +65,16 @@ function AppBootstrap() {
     }
 
     bootstrap();
-  }, [authLogin, authLogout, db, setLoaded]);
+  }, [authLogin, authLogout, db, setLoaded, setThemeMode]);
 
-  return <AppNavigator />;
+  return (
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <AppNavigator />
+    </>
+  );
 }
 
-// ── Composant racine ──────────────────────────────────────────────────────────
 export default function App() {
   return (
     <SQLiteProvider
@@ -73,7 +84,6 @@ export default function App() {
       }}
       useSuspense={false}
     >
-      <StatusBar style="dark" />
       <AppBootstrap />
     </SQLiteProvider>
   );

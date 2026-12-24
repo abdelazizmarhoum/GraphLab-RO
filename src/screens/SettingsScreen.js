@@ -1,38 +1,90 @@
 /**
  * screens/SettingsScreen.js
- * Paramètres : URL du serveur, session, déconnexion, à propos.
+ * Modern Precision Lab settings: Appearance (System/Light/Dark), Account, Server URL & Health Check, About.
  */
 
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity,
-  StyleSheet, Alert, ScrollView,
+  View,
+  Text,
+  TextInput,
+  StyleSheet,
+  Alert,
+  ScrollView,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { Ionicons } from '@expo/vector-icons';
 
 import useAuthStore from '../store/authStore';
-import { logout }   from '../utils/authService';
-import { getServerUrl, setServerUrl } from '../db/settingsRepository';
-import { setBaseURL } from '../utils/api';
+import useTheme from '../theme/useTheme';
+import { logout } from '../utils/authService';
+import {
+  getServerUrl,
+  setServerUrl,
+  setThemeMode,
+} from '../db/settingsRepository';
+import { setBaseURL, healthAPI } from '../utils/api';
+import {
+  Badge,
+  Button,
+  Card,
+  SectionHeader,
+  SegmentedControl,
+} from '../components/ui/Primitives';
+
+function getInitials(name = '') {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export default function SettingsScreen() {
-  const db          = useSQLiteContext();
-  const user        = useAuthStore((s) => s.user);
-  const authLogout  = useAuthStore((s) => s.logout);
+  const db = useSQLiteContext();
+  const user = useAuthStore((s) => s.user);
+  const authLogout = useAuthStore((s) => s.logout);
+  const { colors, mode, setMode, radius, typography } = useTheme();
 
   const [serverUrl, setServerUrlState] = useState('');
-  const [saved, setSaved]              = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [healthStatus, setHealthStatus] = useState(null); // null | 'checking' | 'ok' | 'error'
 
   useEffect(() => {
     getServerUrl(db).then(setServerUrlState);
-  }, []);
+  }, [db]);
+
+  async function handleThemeChange(nextMode) {
+    setMode(nextMode);
+    try {
+      await setThemeMode(db, nextMode);
+    } catch {
+      // ignore persistence error
+    }
+  }
 
   async function handleSaveUrl() {
-    if (!serverUrl.trim()) return;
-    await setServerUrl(db, serverUrl.trim());
-    setBaseURL(serverUrl.trim());
+    const clean = serverUrl.trim().replace(/\/$/, '');
+    if (!clean) return;
+    await setServerUrl(db, clean);
+    setBaseURL(clean);
+    setServerUrlState(clean);
     setSaved(true);
+    setHealthStatus(null);
     setTimeout(() => setSaved(false), 2000);
+  }
+
+  async function handleTestConnection() {
+    const clean = serverUrl.trim().replace(/\/$/, '');
+    if (clean) {
+      setBaseURL(clean);
+    }
+    setHealthStatus('checking');
+    try {
+      await healthAPI.check();
+      setHealthStatus('ok');
+    } catch {
+      setHealthStatus('error');
+    }
   }
 
   function handleLogout() {
@@ -54,86 +106,188 @@ export default function SettingsScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.sectionTitle}>Compte</Text>
+    <ScrollView
+      style={[styles.container, { backgroundColor: colors.bg }]}
+      contentContainerStyle={styles.content}
+    >
+      {/* Account */}
+      <SectionHeader title="Compte" style={{ marginTop: 4 }} />
+      <Card>
+        {user ? (
+          <>
+            <View style={styles.profileRow}>
+              <View
+                style={[
+                  styles.avatar,
+                  {
+                    backgroundColor: colors.primarySoft,
+                    borderColor: colors.primaryBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.avatarText, { color: colors.primary }]}>
+                  {getInitials(user.name)}
+                </Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.h2, { color: colors.text }]}>{user.name}</Text>
+                <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                  {user.email}
+                </Text>
+              </View>
+              <Badge label="Connecté" tone="success" />
+            </View>
+            <Button
+              label="Se déconnecter"
+              icon="log-out-outline"
+              variant="danger"
+              onPress={handleLogout}
+              style={{ marginTop: 14 }}
+            />
+          </>
+        ) : (
+          <Text style={[typography.body, { color: colors.textSecondary }]}>Non connecté</Text>
+        )}
+      </Card>
 
-      {user ? (
-        <View style={styles.card}>
-          <Text style={styles.userName}>{user.name}</Text>
-          <Text style={styles.userEmail}>{user.email}</Text>
-          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-            <Text style={styles.logoutText}>Se déconnecter</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <View style={styles.card}>
-          <Text style={styles.meta}>Non connecté</Text>
-        </View>
-      )}
-
-      <Text style={styles.sectionTitle}>Serveur</Text>
-      <View style={styles.card}>
-        <Text style={styles.label}>URL de l&apos;API</Text>
-        <TextInput
-          style={styles.input}
-          value={serverUrl}
-          onChangeText={setServerUrlState}
-          placeholder="http://192.168.x.x:3000/api"
-          placeholderTextColor="#aaa"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
+      {/* Appearance */}
+      <SectionHeader title="Apparence" />
+      <Card>
+        <Text style={[typography.bodyMedium, { color: colors.text, marginBottom: 10 }]}>
+          Thème de l&apos;interface
+        </Text>
+        <SegmentedControl
+          value={mode}
+          onChange={handleThemeChange}
+          options={[
+            { value: 'system', label: 'Système', icon: 'phone-portrait-outline' },
+            { value: 'light',  label: 'Clair',   icon: 'sunny-outline' },
+            { value: 'dark',   label: 'Sombre',  icon: 'moon-outline' },
+          ]}
         />
-        <TouchableOpacity style={styles.saveButton} onPress={handleSaveUrl}>
-          <Text style={styles.saveText}>{saved ? '✓ Sauvegardé' : 'Enregistrer'}</Text>
-        </TouchableOpacity>
-        <Text style={styles.hint}>
+        <Text style={[typography.caption, { color: colors.textMuted, marginTop: 10 }]}>
+          Le canvas Cytoscape et tous les tableaux s’adaptent automatiquement au thème choisi.
+        </Text>
+      </Card>
+
+      {/* Server */}
+      <SectionHeader
+        title="Serveur API"
+        right={
+          healthStatus === 'ok' ? (
+            <Badge label="En ligne" tone="success" icon="checkmark-circle-outline" />
+          ) : healthStatus === 'error' ? (
+            <Badge label="Injoignable" tone="danger" icon="close-circle-outline" />
+          ) : null
+        }
+      />
+      <Card>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>URL de l&apos;API</Text>
+        <View
+          style={[
+            styles.inputWrap,
+            {
+              backgroundColor: colors.surfaceSubtle,
+              borderColor: colors.border,
+              borderRadius: radius.md,
+            },
+          ]}
+        >
+          <Ionicons name="server-outline" size={16} color={colors.textMuted} />
+          <TextInput
+            style={[styles.input, { color: colors.text }]}
+            value={serverUrl}
+            onChangeText={setServerUrlState}
+            placeholder="http://192.168.x.x:3000/api"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+          />
+        </View>
+        <View style={styles.serverActions}>
+          <Button
+            label={saved ? 'Sauvegardé' : 'Enregistrer'}
+            icon={saved ? 'checkmark' : 'save-outline'}
+            onPress={handleSaveUrl}
+            style={{ flex: 1 }}
+          />
+          <Button
+            label="Tester"
+            icon="pulse-outline"
+            variant="secondary"
+            loading={healthStatus === 'checking'}
+            onPress={handleTestConnection}
+          />
+        </View>
+        <Text style={[typography.caption, { color: colors.textMuted, marginTop: 10 }]}>
           Modifiez cette URL pour pointer vers votre serveur local ou distant.
         </Text>
-      </View>
+      </Card>
 
-      <Text style={styles.sectionTitle}>À propos</Text>
-      <View style={styles.card}>
-        <Text style={styles.meta}>GraphLab RO — Version 1.0.0</Text>
-        <Text style={styles.meta}>Module Recherche Opérationnelle (4IIR)</Text>
-        <Text style={styles.meta}>Théorie des Graphes · Plus Court Chemin</Text>
-      </View>
+      {/* About */}
+      <SectionHeader title="À propos" />
+      <Card>
+        <View style={styles.aboutRow}>
+          <Text style={[typography.bodyMedium, { color: colors.text }]}>GraphLab RO</Text>
+          <Badge label="v1.0.0" tone="indigo" />
+        </View>
+        <Text style={[typography.body, { color: colors.textSecondary, marginTop: 6 }]}>
+          Module Recherche Opérationnelle (4IIR) · Théorie des Graphes &amp; Plus Court Chemin.
+        </Text>
+        <Text style={[typography.caption, { color: colors.textMuted, marginTop: 6 }]}>
+          Tous les algorithmes s&apos;exécutent localement sur l&apos;appareil.
+        </Text>
+      </Card>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container:    { flex: 1, backgroundColor: '#f0f4f8' },
-  content:      { padding: 16, paddingBottom: 40 },
-  sectionTitle: { fontSize: 13, fontWeight: '700', color: '#6b7280', textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 24, marginBottom: 8, marginLeft: 4 },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
+  container: { flex: 1 },
+  content: { padding: 16, paddingBottom: 40 },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  userName:     { fontSize: 17, fontWeight: '700', color: '#111827' },
-  userEmail:    { fontSize: 14, color: '#6b7280', marginTop: 2, marginBottom: 16 },
-  logoutButton: { backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
-  logoutText:   { color: '#dc2626', fontWeight: '600', fontSize: 15 },
-  label:        { fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 8 },
-  input: {
+  avatar: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: '#111827',
-    backgroundColor: '#f9fafb',
-    marginBottom: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  saveButton:   { backgroundColor: '#1a56db', borderRadius: 8, paddingVertical: 10, alignItems: 'center', marginBottom: 10 },
-  saveText:     { color: '#fff', fontWeight: '600', fontSize: 14 },
-  hint:         { fontSize: 12, color: '#9ca3af', lineHeight: 17 },
-  meta:         { fontSize: 14, color: '#6b7280', marginBottom: 4 },
+  avatarText: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  input: {
+    flex: 1,
+    paddingVertical: 10,
+    fontSize: 13,
+  },
+  serverActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  aboutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
 });

@@ -1,5 +1,6 @@
 /**
- * Galerie paginée des graphes publics.
+ * screens/CollectionScreen.js
+ * Paginated public graph gallery — Modern Precision Lab styled.
  */
 
 import React, { useCallback, useState } from 'react';
@@ -9,19 +10,29 @@ import {
   FlatList,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useFocusEffect } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { createGraph, getAllGraphs } from '../db/graphRepository';
 import { graphsAPI, healthAPI } from '../utils/api';
+import useTheme from '../theme/useTheme';
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  EmptyState,
+} from '../components/ui/Primitives';
 
 const PAGE_SIZE = 20;
 
 export default function CollectionScreen() {
   const db = useSQLiteContext();
+  const { colors, radius, typography } = useTheme();
+
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -36,7 +47,7 @@ export default function CollectionScreen() {
     setError('');
     try {
       const { data } = await graphsAPI.list(PAGE_SIZE, nextOffset);
-      setItems((current) => nextOffset === 0 ? data.items : [...current, ...data.items]);
+      setItems((current) => (nextOffset === 0 ? data.items : [...current, ...data.items]));
       setTotal(data.total);
       setOffset(nextOffset);
       setNetworkState('online');
@@ -49,9 +60,11 @@ export default function CollectionScreen() {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => {
-    fetchGraphs();
-  }, [fetchGraphs]));
+  useFocusEffect(
+    useCallback(() => {
+      fetchGraphs();
+    }, [fetchGraphs])
+  );
 
   async function checkHealth() {
     try {
@@ -84,17 +97,16 @@ export default function CollectionScreen() {
     }
   }
 
-  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#1a56db" /></View>;
+  if (loading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.bg }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      {networkState === 'unavailable' ? (
-        <TouchableOpacity style={styles.banner} onPress={() => { checkHealth(); fetchGraphs(); }}>
-          <Text style={styles.bannerText}>Serveur indisponible · Réessayer</Text>
-        </TouchableOpacity>
-      ) : null}
-      <Text style={styles.header}>Collection ({total} graphes)</Text>
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
@@ -102,30 +114,83 @@ export default function CollectionScreen() {
         onRefresh={() => fetchGraphs()}
         refreshing={loading}
         onEndReached={() => {
-          if (!loadingMore && offset + PAGE_SIZE < total) fetchGraphs(offset + PAGE_SIZE);
+          if (!loadingMore && offset + PAGE_SIZE < total) {
+            fetchGraphs(offset + PAGE_SIZE);
+          }
         }}
         onEndReachedThreshold={0.4}
-        ListFooterComponent={loadingMore ? <ActivityIndicator color="#1a56db" /> : null}
-        ListEmptyComponent={(
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>Aucun graphe publié</Text>
-            <Text style={styles.emptyText}>
-              Les graphes locaux restent dans Mes Graphes. Utilisez le bouton
-              Publier pour créer une copie publique dans cette collection.
-            </Text>
+        ListHeaderComponent={
+          <View style={styles.headerWrap}>
+            {networkState === 'unavailable' ? (
+              <Banner
+                tone="warning"
+                title="Serveur indisponible"
+                message={error || 'Touchez pour réessayer la connexion.'}
+                onPress={() => {
+                  checkHealth();
+                  fetchGraphs();
+                }}
+                style={{ marginBottom: 12 }}
+              />
+            ) : null}
+            <View style={styles.titleRow}>
+              <Text style={[typography.h2, { color: colors.text }]}>Galerie publique</Text>
+              <Badge label={`${total} graphe${total > 1 ? 's' : ''}`} tone="indigo" />
+            </View>
           </View>
-        )}
+        }
+        ListFooterComponent={
+          loadingMore ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} /> : null
+        }
+        ListEmptyComponent={
+          <EmptyState
+            icon="albums-outline"
+            title="Aucun graphe publié"
+            hint="Les graphes locaux restent dans Mes Graphes. Utilisez le bouton Publier pour partager un graphe dans cette collection."
+          />
+        }
         renderItem={({ item }) => (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{item.title}</Text>
-            <Text style={styles.cardMeta}>
-              Par {item.author_name} · {item.vertices.length} sommets ·{' '}
-              {item.directed ? 'Orienté' : 'Non orienté'} {item.weighted ? '· Valué' : ''}
-            </Text>
-            <TouchableOpacity style={styles.importButton} onPress={() => importGraph(item)}>
-              <Text style={styles.importText}>Importer localement</Text>
-            </TouchableOpacity>
-          </View>
+          <Card style={styles.card}>
+            <View style={styles.cardTop}>
+              <View
+                style={[
+                  styles.iconBox,
+                  {
+                    backgroundColor: colors.accentSoft,
+                    borderColor: colors.accentBorder,
+                    borderRadius: radius.md,
+                  },
+                ]}
+              >
+                <Ionicons name="globe-outline" size={18} color={colors.accent} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[typography.h3, { color: colors.text }]} numberOfLines={1}>
+                  {item.title}
+                </Text>
+                <Text style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}>
+                  Par {item.author_name} · {item.vertices.length} sommets · {item.edges.length} arêtes
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.badgeRow}>
+              <Badge
+                label={item.directed ? 'Orienté' : 'Non orienté'}
+                tone={item.directed ? 'indigo' : 'neutral'}
+              />
+              {item.weighted ? <Badge label="Valué" tone="cyan" /> : null}
+            </View>
+
+            <Button
+              label="Importer dans Mes Graphes"
+              icon="download-outline"
+              variant="secondary"
+              size="sm"
+              onPress={() => importGraph(item)}
+              style={{ marginTop: 12 }}
+            />
+          </Card>
         )}
       />
     </View>
@@ -133,19 +198,28 @@ export default function CollectionScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { backgroundColor: '#f0f4f8', flex: 1 },
-  center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
-  banner: { backgroundColor: '#fef3c7', padding: 10 },
-  bannerText: { color: '#92400e', fontSize: 13, fontWeight: '700', textAlign: 'center' },
-  header: { color: '#111827', fontSize: 18, fontWeight: '700', margin: 16 },
-  list: { paddingHorizontal: 16, paddingBottom: 24 },
-  card: { backgroundColor: '#fff', borderRadius: 12, marginBottom: 12, padding: 16 },
-  cardTitle: { color: '#111827', fontSize: 16, fontWeight: '600' },
-  cardMeta: { color: '#6b7280', fontSize: 13, marginTop: 5 },
-  importButton: { alignItems: 'center', borderColor: '#1a56db', borderRadius: 8, borderWidth: 1, marginTop: 12, padding: 9 },
-  importText: { color: '#1a56db', fontSize: 13, fontWeight: '700' },
-  emptyText: { color: '#9ca3af', lineHeight: 18, marginTop: 8, textAlign: 'center' },
-  empty: { alignItems: 'center', marginTop: 32, paddingHorizontal: 24 },
-  emptyTitle: { color: '#374151', fontSize: 16, fontWeight: '700' },
-  errorText: { color: '#b45309', fontSize: 13, marginHorizontal: 16, marginBottom: 8 },
+  container: { flex: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  list: { padding: 16, paddingBottom: 32 },
+  headerWrap: { marginBottom: 14 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  card: { marginBottom: 12, padding: 14 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconBox: {
+    width: 38,
+    height: 38,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+  },
 });

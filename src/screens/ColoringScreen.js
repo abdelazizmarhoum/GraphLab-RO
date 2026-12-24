@@ -1,5 +1,7 @@
 /**
- * Graph coloring and exam scheduling screen — Phase 6.
+ * screens/ColoringScreen.js
+ * Exact graph coloring & exam conflict scheduling — Modern Precision Lab styled.
+ * Also fixes pure-coloring result normalization so both tabs display results & canvas colors.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -9,7 +11,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -19,50 +20,111 @@ import { colorGraph, scheduleExams } from '../algorithms/coloring';
 import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
 import useAuthStore from '../store/authStore';
+import useTheme from '../theme/useTheme';
+import { GRAPH_COLOR_PALETTE, MONO_FONT } from '../theme/tokens';
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  SectionHeader,
+  SegmentedControl,
+} from '../components/ui/Primitives';
 
 const TABS = {
   COLORING: 'coloring',
   SCHEDULE: 'schedule',
 };
 
-function ResultCard({ result }) {
+/**
+ * Normalizes both colorGraph() (flat) and scheduleExams() (nested) outputs.
+ */
+function extractColoring(result) {
   if (!result) return null;
-  const coloring = result.coloring;
+  if (result.periods) return result.coloring;
+  return result;
+}
+
+function ResultCard({ result }) {
+  const { colors, radius, typography } = useTheme();
+  if (!result) return null;
+
+  const coloring = extractColoring(result);
   if (!coloring?.ok) {
     return (
-      <View style={styles.errorCard}>
-        <Text style={styles.errorTitle}>Coloration impossible</Text>
-        <Text style={styles.errorText}>
-          {coloring?.error?.message || result.errors?.join('\n')}
-        </Text>
-      </View>
+      <Banner
+        tone="danger"
+        title="Coloration impossible"
+        message={coloring?.error?.message || result.errors?.join('\n')}
+        style={{ marginTop: 12 }}
+      />
     );
   }
 
+  const rows = result.periods
+    ? result.periods.map((p, i) => ({
+        key: `p-${p.period}`,
+        label: `Période ${p.period}`,
+        members: p.exams,
+        color: GRAPH_COLOR_PALETTE[i % GRAPH_COLOR_PALETTE.length],
+      }))
+    : (coloring.classes || []).map((members, i) => ({
+        key: `c-${i}`,
+        label: `Couleur ${i + 1}`,
+        members,
+        color: GRAPH_COLOR_PALETTE[i % GRAPH_COLOR_PALETTE.length],
+      }));
+
   return (
-    <View style={styles.resultCard}>
-      <Text style={styles.sectionTitle}>
-        {result.periods ? 'Planning obtenu' : 'Résultat de la coloration'}
-      </Text>
-      <Text style={styles.chromaticNumber}>
-        {coloring.chromaticNumber} {coloring.chromaticNumber > 1 ? 'couleurs' : 'couleur'}
-      </Text>
-      {result.periods ? (
-        result.periods.map((period) => (
-          <View key={period.period} style={styles.periodRow}>
-            <Text style={styles.periodTitle}>Période {period.period}</Text>
-            <Text style={styles.periodExams}>{period.exams.join(', ')}</Text>
+    <>
+      <SectionHeader
+        title={result.periods ? 'Planning obtenu' : 'Résultat de la coloration'}
+        right={
+          <Badge
+            label={`χ(G) = ${coloring.chromaticNumber}`}
+            tone="indigo"
+          />
+        }
+      />
+      <Card>
+        {rows.map((row, idx) => (
+          <View
+            key={row.key}
+            style={[
+              styles.periodRow,
+              idx < rows.length - 1 && {
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+              },
+            ]}
+          >
+            <View style={styles.periodLeft}>
+              <View style={[styles.swatch, { backgroundColor: row.color }]} />
+              <Text style={[typography.bodyMedium, { color: colors.text }]}>
+                {row.label}
+              </Text>
+            </View>
+            <View style={styles.memberChips}>
+              {row.members.map((m) => (
+                <View
+                  key={m}
+                  style={[
+                    styles.memberChip,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.border,
+                      borderRadius: radius.xs,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.memberText, { color: colors.text }]}>{m}</Text>
+                </View>
+              ))}
+            </View>
           </View>
-        ))
-      ) : (
-        coloring.classes.map((members, index) => (
-          <View key={index} style={styles.periodRow}>
-            <Text style={styles.periodTitle}>Couleur {index + 1}</Text>
-            <Text style={styles.periodExams}>{members.join(', ')}</Text>
-          </View>
-        ))
-      )}
-    </View>
+        ))}
+      </Card>
+    </>
   );
 }
 
@@ -71,6 +133,8 @@ export default function ColoringScreen() {
   const graph = useGraphStore((state) => state.graph);
   const graphId = useGraphStore((state) => state.savedId);
   const userId = useAuthStore((state) => state.user?.id ?? null);
+  const { colors, radius, typography } = useTheme();
+
   const canvasRef = useRef(null);
   const [activeTab, setActiveTab] = useState(TABS.COLORING);
   const [coloringResult, setColoringResult] = useState(null);
@@ -86,8 +150,9 @@ export default function ColoringScreen() {
   }, [graph]);
 
   useEffect(() => {
-    if (coloringResult?.coloring?.ok) {
-      canvasRef.current?.highlightColoring(coloringResult.coloring.coloring);
+    const coloring = extractColoring(coloringResult);
+    if (coloring?.ok && coloring.coloring) {
+      canvasRef.current?.highlightColoring(coloring.coloring);
     }
   }, [coloringResult]);
 
@@ -152,158 +217,165 @@ export default function ColoringScreen() {
 
   return (
     <ScrollView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.title}>Coloration</Text>
-      <Text style={styles.subtitle}>
-        Coloration exacte par backtracking, limitée à 12 sommets.
+      <Text style={[typography.h1, { color: colors.text }]}>Coloration</Text>
+      <Text style={[typography.body, { color: colors.textSecondary, marginTop: 4 }]}>
+        Coloration exacte par backtracking (≤ 12 sommets) et planification d&apos;examens.
       </Text>
 
-      <View style={styles.tabs}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === TABS.COLORING && styles.tabActive]}
-          onPress={() => setActiveTab(TABS.COLORING)}
-        >
-          <Text style={styles.tabText}>Coloration pure</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === TABS.SCHEDULE && styles.tabActive]}
-          onPress={() => setActiveTab(TABS.SCHEDULE)}
-        >
-          <Text style={styles.tabText}>Planning d&apos;examens</Text>
-        </TouchableOpacity>
-      </View>
+      <SegmentedControl
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { value: TABS.COLORING, label: 'Coloration pure',    icon: 'color-palette-outline' },
+          { value: TABS.SCHEDULE, label: "Planning d'examens", icon: 'calendar-outline' },
+        ]}
+        style={{ marginTop: 14 }}
+      />
 
       {activeTab === TABS.COLORING ? (
         <>
-          <View style={styles.canvas}>
+          <View
+            style={[
+              styles.canvasWrap,
+              {
+                borderColor: colors.border,
+                borderRadius: radius.lg,
+              },
+            ]}
+          >
             <GraphCanvas ref={canvasRef} />
           </View>
-          <View style={styles.card}>
-            <Text style={styles.info}>
-              {graph.vertices.length} sommets · {graph.edges.length} arêtes
-            </Text>
-            <TouchableOpacity style={styles.primaryButton} onPress={runColoring}>
-              <Text style={styles.primaryButtonText}>Calculer la coloration</Text>
-            </TouchableOpacity>
-          </View>
+          <Card style={{ marginTop: 12 }}>
+            <View style={styles.infoRow}>
+              <Text style={[typography.bodyMedium, { color: colors.text }]}>Graphe courant</Text>
+              <Badge
+                label={`${graph.vertices.length} sommets · ${graph.edges.length} arêtes`}
+                tone="neutral"
+              />
+            </View>
+            <Button
+              label="Calculer la coloration"
+              icon="color-wand-outline"
+              size="lg"
+              onPress={runColoring}
+              style={{ marginTop: 12 }}
+            />
+          </Card>
         </>
       ) : (
-        <View style={styles.card}>
-          <Text style={styles.label}>Examens</Text>
+        <Card style={{ marginTop: 12 }}>
+          <Text style={[styles.label, { color: colors.textSecondary }]}>Examens</Text>
           <TextInput
-            style={styles.textArea}
+            style={[
+              styles.textArea,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                color: colors.text,
+                borderRadius: radius.md,
+              },
+            ]}
             multiline
             value={examInput}
             onChangeText={setExamInput}
             placeholder="M1, M2, M3, M4"
+            placeholderTextColor={colors.textMuted}
           />
-          <Text style={styles.label}>Conflits, un par ligne</Text>
+          <Text style={[styles.label, { color: colors.textSecondary, marginTop: 12 }]}>
+            Conflits (un par ligne)
+          </Text>
           <TextInput
-            style={styles.textArea}
+            style={[
+              styles.textArea,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                color: colors.text,
+                borderRadius: radius.md,
+              },
+            ]}
             multiline
             value={conflictInput}
             onChangeText={setConflictInput}
             placeholder={'M1-M2\nM2-M3'}
+            placeholderTextColor={colors.textMuted}
           />
-          <Text style={styles.hint}>
-            Deux examens en conflit ne peuvent pas être dans la même période.
+          <Text style={[typography.caption, { color: colors.textMuted, marginTop: 8 }]}>
+            Deux examens en conflit ne peuvent pas être planifiés dans la même période.
           </Text>
-          <TouchableOpacity style={styles.primaryButton} onPress={runSchedule}>
-            <Text style={styles.primaryButtonText}>Générer le planning</Text>
-          </TouchableOpacity>
-        </View>
+          <Button
+            label="Générer le planning"
+            icon="calendar-outline"
+            size="lg"
+            onPress={runSchedule}
+            style={{ marginTop: 14 }}
+          />
+        </Card>
       )}
 
       {error ? (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorTitle}>Erreur</Text>
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
+        <Banner tone="danger" title="Erreur" message={error} style={{ marginTop: 12 }} />
       ) : null}
+
       <ResultCard result={activeResult} />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f0f4f8' },
-  content: { padding: 16, paddingBottom: 32 },
-  title: { color: '#111827', fontSize: 21, fontWeight: '700' },
-  subtitle: { color: '#6b7280', fontSize: 13, lineHeight: 18, marginTop: 4 },
-  tabs: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  tab: {
-    alignItems: 'center',
-    backgroundColor: '#e5e7eb',
-    borderRadius: 8,
-    flex: 1,
-    padding: 10,
-  },
-  tabActive: { backgroundColor: '#1a56db' },
-  tabText: { color: '#111827', fontSize: 12, fontWeight: '700' },
-  canvas: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
+  container: { flex: 1 },
+  content: { padding: 16, paddingBottom: 36 },
+  canvasWrap: {
     height: 260,
     marginTop: 12,
     overflow: 'hidden',
-  },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    elevation: 1,
-    marginTop: 12,
-    padding: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-  },
-  info: { color: '#6b7280', fontSize: 13 },
-  label: { color: '#4b5563', fontSize: 13, fontWeight: '700', marginBottom: 6, marginTop: 8 },
-  textArea: {
-    borderColor: '#d1d5db',
-    borderRadius: 8,
     borderWidth: 1,
-    color: '#111827',
-    minHeight: 70,
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  label: { fontSize: 12, fontWeight: '600', marginBottom: 6 },
+  textArea: {
+    borderWidth: 1,
+    minHeight: 74,
     padding: 10,
     textAlignVertical: 'top',
+    fontSize: 13,
+    fontFamily: MONO_FONT,
   },
-  hint: { color: '#9ca3af', fontSize: 12, lineHeight: 17, marginTop: 8 },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: '#1a56db',
-    borderRadius: 8,
-    marginTop: 12,
-    padding: 12,
-  },
-  primaryButtonText: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  errorCard: {
-    backgroundColor: '#fef2f2',
-    borderColor: '#fecaca',
-    borderRadius: 10,
-    borderWidth: 1,
-    marginTop: 12,
-    padding: 12,
-  },
-  errorTitle: { color: '#991b1b', fontSize: 14, fontWeight: '700' },
-  errorText: { color: '#991b1b', fontSize: 13, lineHeight: 18, marginTop: 4 },
-  resultCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    marginTop: 12,
-    padding: 14,
-  },
-  sectionTitle: { color: '#1a56db', fontSize: 15, fontWeight: '700' },
-  chromaticNumber: { color: '#111827', fontSize: 20, fontWeight: '700', marginVertical: 8 },
   periodRow: {
-    borderBottomColor: '#f3f4f6',
-    borderBottomWidth: 1,
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
-  periodTitle: { color: '#4b5563', fontSize: 13, fontWeight: '700' },
-  periodExams: { color: '#111827', fontSize: 14, marginTop: 2 },
+  periodLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  swatch: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+  },
+  memberChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  memberChip: {
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  memberText: {
+    fontSize: 12,
+    fontWeight: '700',
+    fontFamily: MONO_FONT,
+  },
 });

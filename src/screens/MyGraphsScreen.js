@@ -1,17 +1,24 @@
 /**
  * screens/MyGraphsScreen.js
- * Liste des graphes locaux + actions Créer / Importer / Supprimer.
+ * Modern Precision Lab local graphs list with Create / Import / Publish / Delete.
  */
 
 import React, { useState, useCallback } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity,
-  StyleSheet, Alert, ActivityIndicator,
+  View,
+  Text,
+  FlatList,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useFocusEffect } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
 
 import useGraphStore from '../store/graphStore';
+import useTheme from '../theme/useTheme';
 import {
   getAllGraphs,
   deleteGraph,
@@ -21,13 +28,20 @@ import {
 } from '../db/graphRepository';
 import { graphsAPI } from '../utils/api';
 import { validateGraph } from '../graph/validate';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+} from '../components/ui/Primitives';
 
 export default function MyGraphsScreen({ navigation }) {
-  const db         = useSQLiteContext();
-  const storeLoad  = useGraphStore((s) => s.loadGraph);
-  const storeNew   = useGraphStore((s) => s.newGraph);
+  const db = useSQLiteContext();
+  const storeLoad = useGraphStore((s) => s.loadGraph);
+  const storeNew = useGraphStore((s) => s.newGraph);
+  const { colors, radius, typography } = useTheme();
 
-  const [graphs, setGraphs]   = useState([]);
+  const [graphs, setGraphs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [publishingId, setPublishingId] = useState(null);
 
@@ -43,7 +57,6 @@ export default function MyGraphsScreen({ navigation }) {
     }
   }, [db]);
 
-  // Recharge la liste à chaque fois que l'écran reprend le focus
   useFocusEffect(
     useCallback(() => {
       loadList();
@@ -152,135 +165,178 @@ export default function MyGraphsScreen({ navigation }) {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#1a56db" />
+      <View style={[styles.center, { backgroundColor: colors.bg }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <FlatList
         data={graphs}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         ListHeaderComponent={
-          <TouchableOpacity style={styles.newBtn} onPress={handleNew}>
-            <Text style={styles.newBtnIcon}>＋</Text>
-            <Text style={styles.newBtnText}>Nouveau graphe</Text>
-          </TouchableOpacity>
-        }
-        ListFooterComponent={
-          <TouchableOpacity style={styles.importBtn} onPress={handleImport}>
-            <Text style={styles.importBtnText}>Importer une liste ou une matrice</Text>
-          </TouchableOpacity>
-        }
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>◈</Text>
-            <Text style={styles.emptyTitle}>Aucun graphe sauvegardé</Text>
-            <Text style={styles.emptyHint}>
-              Créez votre premier graphe en appuyant sur « Nouveau graphe ».
-            </Text>
+          <View style={styles.headerActions}>
+            <Button
+              label="Nouveau graphe"
+              icon="add-circle-outline"
+              size="lg"
+              onPress={handleNew}
+              style={{ flex: 1 }}
+            />
+            <Button
+              label="Importer"
+              icon="code-slash-outline"
+              variant="secondary"
+              size="lg"
+              onPress={handleImport}
+            />
           </View>
         }
-        renderItem={({ item }) => (
-          <TouchableOpacity style={styles.card} onPress={() => handleOpen(item)} activeOpacity={0.8}>
-            <View style={styles.cardLeft}>
-              <Text style={styles.cardName} numberOfLines={1}>{item.name}</Text>
-              <Text style={styles.cardMeta}>
-                {item.vertices.length} sommets · {item.edges.length} arêtes
-                {' · '}{item.directed ? 'Orienté' : 'Non orienté'}
-                {item.weighted ? ' · Valué' : ''}
-              </Text>
-              <Text style={styles.cardDate}>{formatDate(item.updatedAt)}</Text>
-            </View>
-            <View style={styles.cardActions}>
-              <TouchableOpacity
-                style={[
-                  styles.publishBtn,
-                  (item.remoteId || publishingId === item.id) && styles.publishBtnDisabled,
-                ]}
-                onPress={() => handlePublish(item)}
-                disabled={Boolean(item.remoteId) || publishingId === item.id}
-              >
-                <Text style={styles.publishText}>
-                  {publishingId === item.id
-                    ? 'Publication...'
-                    : item.remoteId
-                      ? 'Publié'
-                      : item.publicationStatus === 'publication_failed'
-                        ? 'Réessayer'
-                        : 'Publier'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.deleteBtn}
-                onPress={() => handleDelete(item)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={styles.deleteBtnText}>🗑</Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        )}
+        ListEmptyComponent={
+          <EmptyState
+            icon="git-network-outline"
+            title="Aucun graphe sauvegardé"
+            hint="Créez un graphe sur le tableau blanc interactif ou importez une liste d’arêtes / matrice."
+          />
+        }
+        renderItem={({ item }) => {
+          const isPublishing = publishingId === item.id;
+          const isPublished = Boolean(item.remoteId);
+          const isFailed = item.publicationStatus === 'publication_failed';
+
+          return (
+            <TouchableOpacity activeOpacity={0.82} onPress={() => handleOpen(item)}>
+              <Card style={styles.card}>
+                <View style={styles.cardTop}>
+                  <View
+                    style={[
+                      styles.graphIcon,
+                      {
+                        backgroundColor: colors.primarySoft,
+                        borderColor: colors.primaryBorder,
+                        borderRadius: radius.md,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={item.directed ? 'arrow-forward-circle-outline' : 'git-compare-outline'}
+                      size={20}
+                      color={colors.primary}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[typography.h3, { color: colors.text }]} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}>
+                      {item.vertices.length} sommets · {item.edges.length} arêtes · {formatDate(item.updatedAt)}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                </View>
+
+                <View style={styles.badgeRow}>
+                  <Badge
+                    label={item.directed ? 'Orienté' : 'Non orienté'}
+                    tone={item.directed ? 'indigo' : 'neutral'}
+                  />
+                  {item.weighted ? <Badge label="Valué" tone="cyan" /> : null}
+                  {isPublished ? (
+                    <Badge label="Publié" tone="success" icon="cloud-done-outline" />
+                  ) : isFailed ? (
+                    <Badge label="Échec pub." tone="warning" icon="alert-circle-outline" />
+                  ) : null}
+                </View>
+
+                <View style={[styles.cardFooter, { borderTopColor: colors.border }]}>
+                  <Button
+                    label={
+                      isPublishing
+                        ? 'Publication…'
+                        : isPublished
+                          ? 'Publié'
+                          : isFailed
+                            ? 'Réessayer'
+                            : 'Publier'
+                    }
+                    icon={isPublished ? 'checkmark-done-outline' : 'cloud-upload-outline'}
+                    variant={isPublished ? 'ghost' : 'secondary'}
+                    size="sm"
+                    disabled={isPublished || isPublishing}
+                    loading={isPublishing}
+                    onPress={() => handlePublish(item)}
+                  />
+                  <TouchableOpacity
+                    style={[
+                      styles.deleteIconBtn,
+                      {
+                        backgroundColor: colors.dangerSoft,
+                        borderColor: colors.dangerBorder,
+                        borderRadius: radius.sm,
+                      },
+                    ]}
+                    onPress={() => handleDelete(item)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
+                  </TouchableOpacity>
+                </View>
+              </Card>
+            </TouchableOpacity>
+          );
+        }}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f0f4f8' },
-  center:    { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  list:      { padding: 16, paddingBottom: 32 },
-
-  newBtn: {
+  container: { flex: 1 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  list: { padding: 16, paddingBottom: 32 },
+  headerActions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1a56db',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
     gap: 10,
+    marginBottom: 16,
   },
-  newBtnIcon: { fontSize: 22, color: '#fff', fontWeight: '700' },
-  newBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
-  importBtn: {
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#1a56db',
-    borderRadius: 10,
-    padding: 12,
-    marginTop: 4,
-  },
-  importBtnText: { color: '#1a56db', fontSize: 14, fontWeight: '700' },
-
   card: {
+    marginBottom: 12,
+    padding: 14,
+  },
+  cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 10,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
+    gap: 12,
   },
-  cardLeft:  { flex: 1 },
-  cardName:  { fontSize: 16, fontWeight: '700', color: '#111827', marginBottom: 3 },
-  cardMeta:  { fontSize: 12, color: '#6b7280', marginBottom: 2 },
-  cardDate:  { fontSize: 11, color: '#9ca3af' },
-  cardActions: { alignItems: 'flex-end', gap: 8 },
-  publishBtn: { backgroundColor: '#eff6ff', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 5 },
-  publishBtnDisabled: { backgroundColor: '#e5e7eb' },
-  publishText: { color: '#1a56db', fontSize: 11, fontWeight: '700' },
-  deleteBtn: { padding: 6 },
-  deleteBtnText: { fontSize: 18 },
-
-  empty:      { alignItems: 'center', marginTop: 60, paddingHorizontal: 32 },
-  emptyIcon:  { fontSize: 48, color: '#d1d5db', marginBottom: 12 },
-  emptyTitle: { fontSize: 17, fontWeight: '700', color: '#374151', marginBottom: 8 },
-  emptyHint:  { fontSize: 13, color: '#9ca3af', textAlign: 'center', lineHeight: 20 },
+  graphIcon: {
+    width: 40,
+    height: 40,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    marginTop: 12,
+    paddingTop: 10,
+  },
+  deleteIconBtn: {
+    width: 34,
+    height: 32,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

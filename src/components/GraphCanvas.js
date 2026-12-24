@@ -1,59 +1,72 @@
 /**
  * components/GraphCanvas.js
- * Visualiseur de graphe basé sur Cytoscape.js dans une WebView.
+ * Interactive Whiteboard graph canvas powered by Cytoscape.js in a WebView.
  *
- * Communication RN ↔ WebView via postMessage / onMessage :
- *   RN → WebView : JSON.stringify({ type, payload })
- *   WebView → RN : JSON.stringify({ type, payload })
- *
- * Types de messages RN → WebView :
- *   'SET_GRAPH'      payload: GraphModel          — charge un graphe complet
- *   'SET_MODE'       payload: 'view'|'addVertex'|'addEdge'|'delete'
- *   'HIGHLIGHT_PATH' payload: string[]            — liste de sommets d'un chemin
- *   'CLEAR_HIGHLIGHT'
- *   'RESET_LAYOUT'
- *
- * Types de messages WebView → RN :
- *   'VERTEX_TAP'     payload: { id }
- *   'EDGE_TAP'       payload: { from, to }
- *   'CANVAS_TAP'     payload: { x, y }            — tap sur fond vide
- *   'READY'                                        — Cytoscape initialisé
+ * Features:
+ *   - Light & Dark dot-grid whiteboard background synced with app theme
+ *   - Crisp Indigo/Cyan node & edge styling with pill weight badges
+ *   - Curated 8-color palette for graph coloring & glowing shortest-path highlight
+ *   - Queues initial graph until WebView is ready
  */
 
-import React, { useRef, forwardRef, useImperativeHandle } from 'react';
+import React, {
+  useRef,
+  useEffect,
+  forwardRef,
+  useImperativeHandle,
+} from 'react';
 import { StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
+import useTheme from '../theme/useTheme';
+import { GRAPH_COLOR_PALETTE } from '../theme/tokens';
 
-// ── HTML inline envoyé à la WebView ─────────────────────────────────────────
+const PALETTE_JSON = JSON.stringify(GRAPH_COLOR_PALETTE);
+
 const CYTOSCAPE_HTML = `<!DOCTYPE html>
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { background:#f8fafc; overflow:hidden; width:100vw; height:100vh; }
+  html, body {
+    width:100vw;
+    height:100vh;
+    overflow:hidden;
+    background-color:#F8FAFC;
+    background-image: radial-gradient(#CBD5E1 1.15px, transparent 1.15px);
+    background-size: 20px 20px;
+    transition: background-color 180ms ease;
+  }
+  body.dark {
+    background-color:#0F172A;
+    background-image: radial-gradient(#334155 1.15px, transparent 1.15px);
+  }
   #cy { width:100%; height:100%; }
 </style>
 </head>
 <body>
 <div id="cy"></div>
 
-<!-- Cytoscape.js CDN -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.29.2/cytoscape.min.js"></script>
 
 <script>
 var cy = null;
 var currentMode = 'view';
 var selectedSource = null;
+var isDark = false;
+var lastGraph = null;
+var COLOR_PALETTE = ${PALETTE_JSON};
 
-// ── Palette de couleurs pour la coloration ──────────────────────────────
-var COLOR_PALETTE = [
-  '#ef4444','#f97316','#eab308','#22c55e',
-  '#06b6d4','#6366f1','#ec4899','#14b8a6',
-];
+function applyTheme(dark) {
+  isDark = Boolean(dark);
+  document.body.className = isDark ? 'dark' : '';
+  if (cy && lastGraph) {
+    cy.style(buildStyle(lastGraph.directed, isDark));
+  }
+}
 
-// ── Initialisation Cytoscape ────────────────────────────────────────────
 function initCy(graphData) {
+  lastGraph = graphData;
   var elements = buildElements(graphData);
 
   if (cy) {
@@ -63,8 +76,8 @@ function initCy(graphData) {
   cy = cytoscape({
     container: document.getElementById('cy'),
     elements: elements,
-    style: buildStyle(graphData.directed),
-    layout: { name: 'cose', animate: false, padding: 40 },
+    style: buildStyle(graphData.directed, isDark),
+    layout: { name: 'cose', animate: false, padding: 44 },
     userZoomingEnabled: true,
     userPanningEnabled: true,
     boxSelectionEnabled: false,
@@ -72,7 +85,7 @@ function initCy(graphData) {
     maxZoom: 4,
   });
 
-  attachHandlers(graphData.directed, graphData.weighted);
+  attachHandlers();
   postToRN('READY', {});
 }
 
@@ -86,7 +99,7 @@ function buildElements(graphData) {
         id: 'e' + i,
         source: e.from,
         target: e.to,
-        label: (graphData.weighted && e.weight !== null) ? String(e.weight) : '',
+        label: (graphData.weighted && e.weight !== null && e.weight !== undefined) ? String(e.weight) : '',
         weight: e.weight,
       }
     };
@@ -94,62 +107,80 @@ function buildElements(graphData) {
   return nodes.concat(edges);
 }
 
-function buildStyle(directed) {
+function buildStyle(directed, dark) {
+  var nodeBg       = dark ? '#6366F1' : '#4F46E5';
+  var nodeBorder   = dark ? '#A5B4FC' : '#312E81';
+  var edgeColor    = dark ? '#64748B' : '#94A3B8';
+  var labelColor   = dark ? '#E2E8F0' : '#0F172A';
+  var labelBg      = dark ? '#1E293B' : '#FFFFFF';
+  var labelBorder  = dark ? '#334155' : '#E2E8F0';
+  var highlightCol = dark ? '#22D3EE' : '#0891B2';
+
   return [
     {
       selector: 'node',
       style: {
-        'background-color': '#1a56db',
+        'background-color': nodeBg,
         'label': 'data(label)',
-        'color': '#fff',
+        'color': '#FFFFFF',
         'text-valign': 'center',
         'text-halign': 'center',
-        'font-size': '14px',
-        'font-weight': 'bold',
-        'width': '40px',
-        'height': '40px',
-        'border-width': '2px',
-        'border-color': '#1e40af',
+        'font-family': '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        'font-size': '13px',
+        'font-weight': '700',
+        'width': '42px',
+        'height': '42px',
+        'border-width': '2.5px',
+        'border-color': nodeBorder,
         'overlay-padding': '6px',
       }
     },
     {
       selector: 'node.selected-source',
       style: {
-        'background-color': '#f59e0b',
-        'border-color': '#d97706',
+        'background-color': '#F59E0B',
+        'border-color': '#FEF3C7',
+        'border-width': '3.5px',
       }
     },
     {
       selector: 'node.highlighted',
       style: {
-        'background-color': '#10b981',
-        'border-color': '#059669',
+        'background-color': highlightCol,
+        'border-color': dark ? '#CFFAFE' : '#155E75',
+        'border-width': '3.5px',
       }
     },
     {
       selector: 'edge',
       style: {
-        'width': 2,
-        'line-color': '#94a3b8',
-        'target-arrow-color': '#94a3b8',
+        'width': 2.2,
+        'line-color': edgeColor,
+        'target-arrow-color': edgeColor,
         'target-arrow-shape': directed ? 'triangle' : 'none',
+        'arrow-scale': 1.1,
         'curve-style': 'bezier',
         'label': 'data(label)',
-        'font-size': '12px',
-        'color': '#374151',
-        'text-background-color': '#fff',
+        'font-family': 'Menlo, Consolas, monospace',
+        'font-size': '11px',
+        'font-weight': '700',
+        'color': labelColor,
+        'text-background-color': labelBg,
         'text-background-opacity': 1,
-        'text-background-padding': '2px',
+        'text-background-shape': 'roundrectangle',
+        'text-background-padding': '4px',
+        'text-border-color': labelBorder,
+        'text-border-width': 1,
+        'text-border-opacity': 1,
         'overlay-padding': '8px',
       }
     },
     {
       selector: 'edge.highlighted',
       style: {
-        'line-color': '#10b981',
-        'target-arrow-color': '#10b981',
-        'width': 3,
+        'line-color': highlightCol,
+        'target-arrow-color': highlightCol,
+        'width': 3.5,
       }
     },
     {
@@ -159,8 +190,7 @@ function buildStyle(directed) {
   ];
 }
 
-function attachHandlers(directed, weighted) {
-  // Tap sur un sommet
+function attachHandlers() {
   cy.on('tap', 'node', function(evt) {
     var node = evt.target;
     var id   = node.id();
@@ -180,7 +210,6 @@ function attachHandlers(directed, weighted) {
         var src = selectedSource;
         cy.nodes().removeClass('selected-source');
         selectedSource = null;
-        // Demande à RN le poids si weighted
         postToRN('EDGE_REQUEST', { from: src, to: id });
       }
       return;
@@ -189,7 +218,6 @@ function attachHandlers(directed, weighted) {
     postToRN('VERTEX_TAP', { id: id });
   });
 
-  // Tap sur une arête
   cy.on('tap', 'edge', function(evt) {
     var edge = evt.target;
     if (currentMode === 'delete') {
@@ -202,7 +230,6 @@ function attachHandlers(directed, weighted) {
     postToRN('EDGE_TAP', { from: edge.data('source'), to: edge.data('target') });
   });
 
-  // Tap sur le fond (ajout de sommet)
   cy.on('tap', function(evt) {
     if (evt.target !== cy) return;
     if (currentMode === 'addVertex') {
@@ -212,11 +239,13 @@ function attachHandlers(directed, weighted) {
   });
 }
 
-// ── API appelée depuis RN ───────────────────────────────────────────────
 function handleMessage(msg) {
   try {
     var data = JSON.parse(msg);
     switch(data.type) {
+      case 'SET_THEME':
+        applyTheme(data.payload.isDark);
+        break;
       case 'SET_GRAPH':
         initCy(data.payload);
         break;
@@ -244,33 +273,41 @@ function handleMessage(msg) {
       case 'HIGHLIGHT_PATH':
         if (cy) {
           cy.elements().removeClass('highlighted');
-          var path = data.payload;
+          var path = data.payload || [];
           path.forEach(function(id) { cy.getElementById(id).addClass('highlighted'); });
           for (var i = 0; i < path.length - 1; i++) {
             cy.edges('[source = "' + path[i] + '"][target = "' + path[i+1] + '"]').addClass('highlighted');
+            if (lastGraph && !lastGraph.directed) {
+              cy.edges('[source = "' + path[i+1] + '"][target = "' + path[i] + '"]').addClass('highlighted');
+            }
           }
         }
         break;
       case 'HIGHLIGHT_COLORING':
         if (cy) {
-          var coloring = data.payload; // { vertexId: colorIndex }
+          var coloring = data.payload || {};
           Object.keys(coloring).forEach(function(vid) {
             var node = cy.getElementById(vid);
             var colorIdx = coloring[vid] % COLOR_PALETTE.length;
-            node.style('background-color', COLOR_PALETTE[colorIdx]);
-            node.style('border-color', COLOR_PALETTE[colorIdx]);
+            var hex = COLOR_PALETTE[colorIdx];
+            node.style('background-color', hex);
+            node.style('border-color', isDark ? '#F8FAFC' : '#0F172A');
           });
         }
         break;
       case 'CLEAR_HIGHLIGHT':
-        cy && cy.elements().removeClass('highlighted');
-        cy && cy.nodes().forEach(function(n) {
-          n.style('background-color', '#1a56db');
-          n.style('border-color', '#1e40af');
-        });
+        if (cy) {
+          cy.elements().removeClass('highlighted');
+          var resetBg = isDark ? '#6366F1' : '#4F46E5';
+          var resetBd = isDark ? '#A5B4FC' : '#312E81';
+          cy.nodes().forEach(function(n) {
+            n.style('background-color', resetBg);
+            n.style('border-color', resetBd);
+          });
+        }
         break;
       case 'RESET_LAYOUT':
-        cy && cy.layout({ name: 'cose', animate: true, padding: 40 }).run();
+        cy && cy.layout({ name: 'cose', animate: true, padding: 44 }).run();
         break;
     }
   } catch(e) {
@@ -278,7 +315,6 @@ function handleMessage(msg) {
   }
 }
 
-// ── Pont RN → WebView ───────────────────────────────────────────────────
 document.addEventListener('message', function(e) { handleMessage(e.data); });
 window.addEventListener('message',   function(e) { handleMessage(e.data); });
 
@@ -292,18 +328,34 @@ function postToRN(type, payload) {
 </body>
 </html>`;
 
-// ── Composant React Native ────────────────────────────────────────────────────
-
 const GraphCanvas = forwardRef(function GraphCanvas(
   { onVertexTap, onEdgeTap, onCanvasTap, onEdgeRequest, style },
   ref
 ) {
+  const { isDark, colors } = useTheme();
   const webViewRef = useRef(null);
+  const loadedRef = useRef(false);
+  const pendingGraphRef = useRef(null);
 
-  // API exposée au parent via ref
+  function send(type, payload) {
+    webViewRef.current?.injectJavaScript(
+      `handleMessage(${JSON.stringify(JSON.stringify({ type, payload }))});true;`
+    );
+  }
+
+  useEffect(() => {
+    if (loadedRef.current) {
+      send('SET_THEME', { isDark });
+    }
+  }, [isDark]);
+
   useImperativeHandle(ref, () => ({
     setGraph(graph) {
-      send('SET_GRAPH', graph);
+      pendingGraphRef.current = graph;
+      if (loadedRef.current) {
+        send('SET_THEME', { isDark });
+        send('SET_GRAPH', graph);
+      }
     },
     setMode(mode) {
       send('SET_MODE', mode);
@@ -328,10 +380,12 @@ const GraphCanvas = forwardRef(function GraphCanvas(
     },
   }));
 
-  function send(type, payload) {
-    webViewRef.current?.injectJavaScript(
-      `handleMessage(${JSON.stringify(JSON.stringify({ type, payload }))});true;`
-    );
+  function handleLoadEnd() {
+    loadedRef.current = true;
+    send('SET_THEME', { isDark });
+    if (pendingGraphRef.current) {
+      send('SET_GRAPH', pendingGraphRef.current);
+    }
   }
 
   function handleMessage(event) {
@@ -350,8 +404,9 @@ const GraphCanvas = forwardRef(function GraphCanvas(
     <WebView
       ref={webViewRef}
       source={{ html: CYTOSCAPE_HTML }}
-      style={[styles.webview, style]}
+      style={[styles.webview, { backgroundColor: colors.canvasBg }, style]}
       originWhitelist={['*']}
+      onLoadEnd={handleLoadEnd}
       onMessage={handleMessage}
       javaScriptEnabled
       domStorageEnabled
@@ -366,5 +421,5 @@ const GraphCanvas = forwardRef(function GraphCanvas(
 export default GraphCanvas;
 
 const styles = StyleSheet.create({
-  webview: { flex: 1, backgroundColor: '#f8fafc' },
+  webview: { flex: 1 },
 });

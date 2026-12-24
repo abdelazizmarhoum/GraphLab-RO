@@ -1,8 +1,9 @@
 /**
- * Analyse des propriétés du graphe et matrice d'adjacence — Phase 4.
+ * screens/AnalyseScreen.js
+ * Graph properties & 0/1 adjacency + weight matrices — Modern Precision Lab styled.
  */
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -12,41 +13,158 @@ import {
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { Ionicons } from '@expo/vector-icons';
 
 import { analyzeGraph, findPath } from '../algorithms/properties';
 import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
 import useAuthStore from '../store/authStore';
+import useTheme from '../theme/useTheme';
+import { MONO_FONT } from '../theme/tokens';
+import {
+  Badge,
+  Card,
+  SectionHeader,
+} from '../components/ui/Primitives';
 
-function PropertyRow({ label, value, detail }) {
+function StatTile({ label, value, accent }) {
+  const { colors, radius } = useTheme();
   return (
-    <View style={styles.propertyRow}>
-      <Text style={styles.propertyLabel}>{label}</Text>
-      <View style={styles.propertyValueContainer}>
-        <Text style={styles.propertyValue}>{value}</Text>
-        {detail ? <Text style={styles.propertyDetail}>{detail}</Text> : null}
+    <View
+      style={[
+        styles.statTile,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          borderRadius: radius.md,
+        },
+      ]}
+    >
+      <Text style={[styles.statValue, { color: accent || colors.primary }]}>
+        {value}
+      </Text>
+      <Text style={[styles.statLabel, { color: colors.textMuted }]}>{label}</Text>
+    </View>
+  );
+}
+
+function PropertyRow({ label, value, tone, detail, isLast = false }) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[
+        styles.propertyRow,
+        !isLast && { borderBottomWidth: 1, borderBottomColor: colors.border },
+      ]}
+    >
+      <View style={styles.propertyTop}>
+        <Text style={[styles.propertyLabel, { color: colors.text }]}>{label}</Text>
+        {tone ? (
+          <Badge label={String(value)} tone={tone} />
+        ) : (
+          <Text style={[styles.propertyValue, { color: colors.primary }]}>
+            {value}
+          </Text>
+        )}
       </View>
+      {detail ? (
+        <Text style={[styles.propertyDetail, { color: colors.textSecondary }]}>
+          {detail}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
-function Section({ title, children }) {
+function MatrixGrid({ vertices, matrix, highlightNonZero = true, isWeight = false }) {
+  const { colors, radius } = useTheme();
+  if (vertices.length === 0) {
+    return <Text style={{ color: colors.textMuted, fontSize: 13 }}>Graphe vide.</Text>;
+  }
   return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {children}
-    </View>
+    <ScrollView horizontal showsHorizontalScrollIndicator>
+      <View
+        style={[
+          styles.matrixTable,
+          { borderColor: colors.border, borderRadius: radius.sm },
+        ]}
+      >
+        <View style={styles.matrixRow}>
+          <Text
+            style={[
+              styles.matrixCell,
+              styles.matrixHeader,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                color: colors.textMuted,
+              },
+            ]}
+          >
+            #
+          </Text>
+          {vertices.map((vertex) => (
+            <Text
+              key={vertex}
+              style={[
+                styles.matrixCell,
+                styles.matrixHeader,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.border,
+                  color: colors.primary,
+                },
+              ]}
+            >
+              {vertex}
+            </Text>
+          ))}
+        </View>
+        {matrix.map((row, rowIndex) => (
+          <View key={vertices[rowIndex]} style={styles.matrixRow}>
+            <Text
+              style={[
+                styles.matrixCell,
+                styles.matrixHeader,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.border,
+                  color: colors.primary,
+                },
+              ]}
+            >
+              {vertices[rowIndex]}
+            </Text>
+            {row.map((value, columnIndex) => {
+              const isActive = isWeight ? value !== null : value > 0;
+              const display = isWeight ? (value === null ? '∞' : value) : value;
+              return (
+                <Text
+                  key={`${rowIndex}-${columnIndex}`}
+                  style={[
+                    styles.matrixCell,
+                    {
+                      borderColor: colors.border,
+                      color: isActive
+                        ? (isWeight ? colors.accent : colors.primary)
+                        : colors.textMuted,
+                      backgroundColor:
+                        highlightNonZero && isActive
+                          ? (isWeight ? colors.accentSoft : colors.primarySoft)
+                          : colors.surface,
+                      fontWeight: isActive ? '700' : '400',
+                    },
+                  ]}
+                >
+                  {display}
+                </Text>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </ScrollView>
   );
-}
-
-function formatDegrees(graph, degrees) {
-  return graph.vertices.map((vertex) => {
-    const degree = degrees[vertex];
-    if (graph.directed) {
-      return `${vertex} : entrant ${degree.in} · sortant ${degree.out}`;
-    }
-    return `${vertex} : ${degree}`;
-  }).join('\n');
 }
 
 export default function AnalyseScreen() {
@@ -54,8 +172,10 @@ export default function AnalyseScreen() {
   const graph = useGraphStore((state) => state.graph);
   const savedId = useGraphStore((state) => state.savedId);
   const userId = useAuthStore((state) => state.user?.id ?? null);
-  const [pathStart, setPathStart] = React.useState('');
-  const [pathEnd, setPathEnd] = React.useState('');
+  const { colors, radius, typography } = useTheme();
+
+  const [pathStart, setPathStart] = useState('');
+  const [pathEnd, setPathEnd] = useState('');
   const result = useMemo(() => analyzeGraph(graph), [graph]);
   const selectedPath = useMemo(
     () => findPath(graph, pathStart.trim(), pathEnd.trim()),
@@ -90,11 +210,19 @@ export default function AnalyseScreen() {
     };
   }, [db, graph, result, savedId, userId]);
 
-  const eulerianLabel = result.eulerian.type === 'eulerian'
-    ? 'Eulérien'
-    : result.eulerian.type === 'semi-eulerian'
-      ? 'Semi-eulérien'
-      : 'Non eulérien';
+  const eulerianLabel =
+    result.eulerian.type === 'eulerian'
+      ? 'Eulérien'
+      : result.eulerian.type === 'semi-eulerian'
+        ? 'Semi-eulérien'
+        : 'Non eulérien';
+
+  const eulerianTone =
+    result.eulerian.type === 'eulerian'
+      ? 'success'
+      : result.eulerian.type === 'semi-eulerian'
+        ? 'cyan'
+        : 'neutral';
 
   const hamiltonianLabel = result.hamiltonian.hasCycle
     ? 'Circuit hamiltonien'
@@ -102,250 +230,343 @@ export default function AnalyseScreen() {
       ? 'Chemin hamiltonien'
       : 'Non hamiltonien';
 
+  const hamiltonianTone = result.hamiltonian.hasCycle
+    ? 'success'
+    : result.hamiltonian.hasPath
+      ? 'cyan'
+      : 'neutral';
+
   return (
     <ScrollView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.summary}>
-        <Text style={styles.title}>Analyse du graphe</Text>
-        <Text style={styles.subtitle}>
-          {graph.directed ? 'Orienté' : 'Non orienté'} · {graph.weighted ? 'Valué' : 'Non valué'}
-        </Text>
+      {/* Header Badges */}
+      <View style={styles.headerRow}>
+        <Text style={[typography.h1, { color: colors.text }]}>Analyse</Text>
+        <View style={styles.badgePair}>
+          <Badge
+            label={graph.directed ? 'Orienté' : 'Non orienté'}
+            tone={graph.directed ? 'indigo' : 'neutral'}
+          />
+          {graph.weighted ? <Badge label="Valué" tone="cyan" /> : null}
+        </View>
       </View>
 
-      <Section title="Résumé">
-        <PropertyRow label="Ordre |V|" value={result.order} />
-        <PropertyRow label="Taille |E|" value={result.size} />
-        <PropertyRow
-          label="Degré maximal Δ(G)"
-          value={result.degreeMaximum}
-          detail={formatDegrees(graph, result.degrees)}
-        />
-      </Section>
+      {/* KPI Strip */}
+      <View style={styles.statGrid}>
+        <StatTile label="Ordre |V|" value={result.order} accent={colors.primary} />
+        <StatTile label="Taille |E|" value={result.size} accent={colors.accent} />
+        <StatTile label="Degré max Δ(G)" value={result.degreeMaximum} accent={colors.success} />
+      </View>
 
-      <Section title="Propriétés">
+      {/* Degrees */}
+      <SectionHeader title="Degrés des sommets" />
+      <Card>
+        {graph.vertices.length === 0 ? (
+          <Text style={[typography.body, { color: colors.textMuted }]}>Aucun sommet.</Text>
+        ) : (
+          <View style={styles.chipGrid}>
+            {graph.vertices.map((vertex) => {
+              const deg = result.degrees[vertex];
+              const degText = graph.directed
+                ? `in:${deg.in} · out:${deg.out}`
+                : `d=${deg}`;
+              return (
+                <View
+                  key={vertex}
+                  style={[
+                    styles.degreeChip,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.border,
+                      borderRadius: radius.sm,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.degreeVertex, { color: colors.primary }]}>{vertex}</Text>
+                  <Text style={[styles.degreeVal, { color: colors.textSecondary }]}>{degText}</Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </Card>
+
+      {/* Properties */}
+      <SectionHeader title="Propriétés structurelles" />
+      <Card>
         <PropertyRow
           label="Graphe simple"
           value={result.simple ? 'Oui' : 'Non'}
+          tone={result.simple ? 'success' : 'warning'}
           detail={result.justifications.simple}
         />
         <PropertyRow
           label="Multigraphe"
           value={result.multigraph ? 'Oui' : 'Non'}
+          tone={result.multigraph ? 'warning' : 'neutral'}
         />
         <PropertyRow
           label={graph.directed ? 'Fortement connexe' : 'Connexe'}
           value={result.connected ? 'Oui' : 'Non'}
+          tone={result.connected ? 'success' : 'danger'}
           detail={result.justifications.connected}
         />
         <PropertyRow
           label="Complet"
           value={result.complete ? 'Oui' : 'Non'}
+          tone={result.complete ? 'success' : 'neutral'}
           detail={result.justifications.complete}
+          isLast
         />
-      </Section>
+      </Card>
 
-      <Section title="Voisins">
-        {graph.vertices.length === 0 ? (
-          <Text style={styles.muted}>Aucun sommet.</Text>
-        ) : (
-          graph.vertices.map((vertex) => (
-            <PropertyRow
-              key={vertex}
-              label={vertex}
-              value={result.neighbors[vertex].join(', ') || 'Aucun'}
-            />
-          ))
-        )}
-      </Section>
-
-      <Section title="Cycles et chemins">
+      {/* Eulerian & Hamiltonian */}
+      <SectionHeader title="Parcours remarquables" />
+      <Card>
         <PropertyRow
-          label={graph.directed ? 'Circuit' : 'Cycle'}
-          value={result.hasCycle ? 'Trouvé' : 'Non trouvé'}
-          detail={result.justifications.cycle}
-        />
-        <Text style={styles.pathLabel}>Rechercher un chemin</Text>
-        <View style={styles.pathInputs}>
-          <TextInput
-            style={styles.pathInput}
-            value={pathStart}
-            onChangeText={setPathStart}
-            placeholder="Départ"
-            autoCapitalize="characters"
-          />
-          <Text style={styles.pathArrow}>→</Text>
-          <TextInput
-            style={styles.pathInput}
-            value={pathEnd}
-            onChangeText={setPathEnd}
-            placeholder="Arrivée"
-            autoCapitalize="characters"
-          />
-        </View>
-        {(pathStart || pathEnd) && (
-          <Text style={styles.pathResult}>
-            {selectedPath.length > 0
-              ? selectedPath.join(' → ')
-              : 'Aucun chemin trouvé.'}
-          </Text>
-        )}
-      </Section>
-
-      <Section title="Eulérien">
-        <PropertyRow
-          label="Classification"
+          label="Eulérien"
           value={eulerianLabel}
+          tone={eulerianTone}
           detail={result.eulerian.reason}
         />
-      </Section>
-
-      <Section title="Hamiltonien">
         <PropertyRow
-          label="Classification"
+          label="Hamiltonien"
           value={hamiltonianLabel}
+          tone={hamiltonianTone}
           detail={result.hamiltonian.reason}
+          isLast={!result.hamiltonian.path.length && !result.hamiltonian.cycle.length}
         />
         {result.hamiltonian.path.length > 0 && (
           <PropertyRow
-            label="Chemin trouvé"
+            label="Chemin hamiltonien"
             value={result.hamiltonian.path.join(' → ')}
+            isLast={!result.hamiltonian.cycle.length}
           />
         )}
         {result.hamiltonian.cycle.length > 0 && (
           <PropertyRow
-            label="Circuit trouvé"
+            label="Circuit hamiltonien"
             value={result.hamiltonian.cycle.join(' → ')}
+            isLast
           />
         )}
-      </Section>
+      </Card>
 
-      <Section title="Matrice d'adjacence (0/1)">
-        <ScrollView horizontal showsHorizontalScrollIndicator>
-          <View>
-            <View style={styles.matrixRow}>
-              <Text style={[styles.matrixCell, styles.matrixHeader]}> </Text>
-              {result.matrix.vertices.map((vertex) => (
-                <Text key={vertex} style={[styles.matrixCell, styles.matrixHeader]}>
-                  {vertex}
-                </Text>
-              ))}
-            </View>
-            {result.matrix.matrix.map((row, rowIndex) => (
-              <View key={result.matrix.vertices[rowIndex]} style={styles.matrixRow}>
-                <Text style={[styles.matrixCell, styles.matrixHeader]}>
-                  {result.matrix.vertices[rowIndex]}
-                </Text>
-                {row.map((value, columnIndex) => (
-                  <Text
-                    key={`${rowIndex}-${columnIndex}`}
-                    style={styles.matrixCell}
-                  >
-                    {value}
-                  </Text>
-                ))}
-              </View>
-            ))}
+      {/* Cycles & Path Finder */}
+      <SectionHeader title="Cycles & recherche de chemin" />
+      <Card>
+        <PropertyRow
+          label={graph.directed ? 'Circuit' : 'Cycle'}
+          value={result.hasCycle ? 'Détecté' : 'Aucun'}
+          tone={result.hasCycle ? 'warning' : 'neutral'}
+          detail={result.justifications.cycle}
+        />
+        <Text style={[styles.pathLabel, { color: colors.textSecondary }]}>
+          Trouver une chaîne / un chemin
+        </Text>
+        <View style={styles.pathInputs}>
+          <TextInput
+            style={[
+              styles.pathInput,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                color: colors.text,
+                borderRadius: radius.sm,
+              },
+            ]}
+            value={pathStart}
+            onChangeText={setPathStart}
+            placeholder="Départ"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="characters"
+          />
+          <Ionicons name="arrow-forward" size={16} color={colors.textMuted} />
+          <TextInput
+            style={[
+              styles.pathInput,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                color: colors.text,
+                borderRadius: radius.sm,
+              },
+            ]}
+            value={pathEnd}
+            onChangeText={setPathEnd}
+            placeholder="Arrivée"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="characters"
+          />
+        </View>
+        {(pathStart || pathEnd) ? (
+          <View
+            style={[
+              styles.pathResultBox,
+              {
+                backgroundColor: selectedPath.length > 0 ? colors.primarySoft : colors.surfaceSubtle,
+                borderColor: selectedPath.length > 0 ? colors.primaryBorder : colors.border,
+                borderRadius: radius.sm,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.pathResult,
+                { color: selectedPath.length > 0 ? colors.primary : colors.textMuted },
+              ]}
+            >
+              {selectedPath.length > 0
+                ? selectedPath.join(' → ')
+                : 'Aucun chemin trouvé.'}
+            </Text>
           </View>
-        </ScrollView>
-      </Section>
+        ) : null}
+      </Card>
+
+      {/* Neighbors */}
+      <SectionHeader title="Listes d'adjacence (voisins)" />
+      <Card>
+        {graph.vertices.length === 0 ? (
+          <Text style={[typography.body, { color: colors.textMuted }]}>Aucun sommet.</Text>
+        ) : (
+          graph.vertices.map((vertex, idx) => (
+            <PropertyRow
+              key={vertex}
+              label={vertex}
+              value={result.neighbors[vertex].join(', ') || 'Aucun'}
+              isLast={idx === graph.vertices.length - 1}
+            />
+          ))
+        )}
+      </Card>
+
+      {/* Adjacency Matrix (0/1) */}
+      <SectionHeader title="Matrice d'adjacence (0/1)" />
+      <Card>
+        <MatrixGrid
+          vertices={result.matrix.vertices}
+          matrix={result.matrix.matrix}
+        />
+      </Card>
+
+      {/* Weight Matrix */}
       {result.weightMatrix ? (
-        <Section title="Matrice des poids">
-          <ScrollView horizontal showsHorizontalScrollIndicator>
-            <View>
-              <View style={styles.matrixRow}>
-                <Text style={[styles.matrixCell, styles.matrixHeader]}> </Text>
-                {result.weightMatrix.vertices.map((vertex) => (
-                  <Text key={vertex} style={[styles.matrixCell, styles.matrixHeader]}>
-                    {vertex}
-                  </Text>
-                ))}
-              </View>
-              {result.weightMatrix.matrix.map((row, rowIndex) => (
-                <View key={result.weightMatrix.vertices[rowIndex]} style={styles.matrixRow}>
-                  <Text style={[styles.matrixCell, styles.matrixHeader]}>
-                    {result.weightMatrix.vertices[rowIndex]}
-                  </Text>
-                  {row.map((value, columnIndex) => (
-                    <Text
-                      key={`${rowIndex}-${columnIndex}`}
-                      style={styles.matrixCell}
-                    >
-                      {value === null ? '∞' : value}
-                    </Text>
-                  ))}
-                </View>
-              ))}
-            </View>
-          </ScrollView>
-        </Section>
+        <>
+          <SectionHeader title="Matrice des poids" />
+          <Card>
+            <MatrixGrid
+              vertices={result.weightMatrix.vertices}
+              matrix={result.weightMatrix.matrix}
+              isWeight
+            />
+          </Card>
+        </>
       ) : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f0f4f8' },
-  content: { padding: 16, paddingBottom: 32 },
-  summary: { marginBottom: 12 },
-  title: { fontSize: 21, fontWeight: '700', color: '#111827' },
-  subtitle: { marginTop: 4, fontSize: 13, color: '#6b7280' },
-  section: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    marginBottom: 12,
-    padding: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
+  container: { flex: 1 },
+  content: { padding: 16, paddingBottom: 36 },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
   },
-  sectionTitle: {
-    color: '#1a56db',
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 8,
+  badgePair: { flexDirection: 'row', gap: 6 },
+  statGrid: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 4,
+  },
+  statTile: {
+    flex: 1,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  statValue: {
+    fontSize: 22,
+    fontWeight: '800',
+    fontFamily: MONO_FONT,
+  },
+  statLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  chipGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  degreeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  degreeVertex: {
+    fontSize: 13,
+    fontWeight: '800',
+    fontFamily: MONO_FONT,
+  },
+  degreeVal: {
+    fontSize: 12,
+    fontFamily: MONO_FONT,
   },
   propertyRow: {
-    borderBottomWidth: 1,
-    borderBottomColor: '#f3f4f6',
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
-  propertyLabel: { color: '#4b5563', fontSize: 13, fontWeight: '600' },
-  propertyValueContainer: { marginTop: 2 },
-  propertyValue: { color: '#111827', fontSize: 14, fontWeight: '700' },
-  propertyDetail: { color: '#6b7280', fontSize: 12, lineHeight: 18, marginTop: 2 },
-  muted: { color: '#9ca3af', fontSize: 13 },
-  pathLabel: { color: '#4b5563', fontSize: 13, fontWeight: '600', marginTop: 8 },
-  pathInputs: { alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 8 },
+  propertyTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  propertyLabel: { fontSize: 14, fontWeight: '600' },
+  propertyValue: { fontSize: 13, fontWeight: '700', fontFamily: MONO_FONT },
+  propertyDetail: { fontSize: 12, lineHeight: 17, marginTop: 4 },
+  pathLabel: { fontSize: 12, fontWeight: '600', marginTop: 12, marginBottom: 8 },
+  pathInputs: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   pathInput: {
-    borderColor: '#d1d5db',
-    borderRadius: 8,
     borderWidth: 1,
-    color: '#111827',
     flex: 1,
     paddingHorizontal: 10,
     paddingVertical: 8,
+    fontSize: 13,
+    fontFamily: MONO_FONT,
   },
-  pathArrow: { color: '#6b7280', fontSize: 16 },
-  pathResult: { color: '#1e40af', fontSize: 13, fontWeight: '700', marginTop: 8 },
+  pathResultBox: {
+    borderWidth: 1,
+    marginTop: 10,
+    padding: 10,
+  },
+  pathResult: { fontSize: 13, fontWeight: '700', fontFamily: MONO_FONT },
+  matrixTable: {
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
   matrixRow: { flexDirection: 'row' },
   matrixCell: {
-    borderColor: '#dbe3ef',
-    borderWidth: 1,
-    color: '#111827',
-    fontSize: 13,
-    minWidth: 44,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderWidth: 0.5,
+    fontSize: 12,
+    fontFamily: MONO_FONT,
+    minWidth: 42,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
     textAlign: 'center',
   },
   matrixHeader: {
-    backgroundColor: '#eff6ff',
-    color: '#1e40af',
     fontWeight: '700',
   },
 });
