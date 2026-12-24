@@ -72,6 +72,45 @@ function PropertyRow({ label, value, tone, detail, isLast = false }) {
   );
 }
 
+function PathChipsRow({ label, vertices, isLast = false }) {
+  const { colors, radius } = useTheme();
+  return (
+    <View
+      style={[
+        styles.propertyRow,
+        !isLast && { borderBottomWidth: 1, borderBottomColor: colors.border },
+      ]}
+    >
+      <Text style={[styles.propertyLabel, { color: colors.text, marginBottom: 8 }]}>
+        {label}
+      </Text>
+      <View style={styles.pathChipsWrap}>
+        {vertices.map((vertex, idx) => (
+          <React.Fragment key={`${vertex}-${idx}`}>
+            <View
+              style={[
+                styles.pathChip,
+                {
+                  backgroundColor: colors.primarySoft,
+                  borderColor: colors.primaryBorder,
+                  borderRadius: radius.xs,
+                },
+              ]}
+            >
+              <Text style={[styles.pathChipText, { color: colors.primary }]}>
+                {vertex}
+              </Text>
+            </View>
+            {idx < vertices.length - 1 ? (
+              <Ionicons name="arrow-forward" size={13} color={colors.textMuted} />
+            ) : null}
+          </React.Fragment>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function MatrixGrid({ vertices, matrix, highlightNonZero = true, isWeight = false }) {
   const { colors, radius } = useTheme();
   if (vertices.length === 0) {
@@ -305,16 +344,16 @@ export default function AnalyseScreen() {
           isLast={!result.hamiltonian.path.length && !result.hamiltonian.cycle.length}
         />
         {result.hamiltonian.path.length > 0 && (
-          <PropertyRow
+          <PathChipsRow
             label="Chemin hamiltonien"
-            value={result.hamiltonian.path.join(' → ')}
+            vertices={result.hamiltonian.path}
             isLast={!result.hamiltonian.cycle.length}
           />
         )}
         {result.hamiltonian.cycle.length > 0 && (
-          <PropertyRow
+          <PathChipsRow
             label="Circuit hamiltonien"
-            value={result.hamiltonian.cycle.join(' → ')}
+            vertices={result.hamiltonian.cycle}
             isLast
           />
         )}
@@ -327,8 +366,14 @@ export default function AnalyseScreen() {
           label={graph.directed ? 'Circuit' : 'Cycle'}
           value={result.hasCycle ? 'Détecté' : 'Aucun'}
           tone={result.hasCycle ? 'warning' : 'neutral'}
-          detail={result.justifications.cycle}
+          detail={result.hasCycle ? undefined : result.justifications.cycle}
         />
+        {result.hasCycle && result.cycle.length > 0 ? (
+          <PathChipsRow
+            label={graph.directed ? 'Circuit détecté' : 'Cycle détecté'}
+            vertices={result.cycle}
+          />
+        ) : null}
         <Text style={[styles.pathLabel, { color: colors.textSecondary }]}>
           Trouver une chaîne / un chemin
         </Text>
@@ -499,8 +544,30 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   propertyLabel: { fontSize: 14, fontWeight: '600' },
-  propertyValue: { fontSize: 13, fontWeight: '700', fontFamily: MONO_FONT },
+  propertyValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    fontFamily: MONO_FONT,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
   propertyDetail: { fontSize: 12, lineHeight: 17, marginTop: 4 },
+  pathChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  pathChip: {
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  pathChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    fontFamily: MONO_FONT,
+  },
   pathLabel: { fontSize: 12, fontWeight: '600', marginTop: 12, marginBottom: 8 },
   pathInputs: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   pathInput: {

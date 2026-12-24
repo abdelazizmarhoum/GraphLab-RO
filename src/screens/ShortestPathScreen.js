@@ -1,10 +1,18 @@
 /**
  * screens/ShortestPathScreen.js
  * Dijkstra & Bellman-Ford step-by-step screen — Modern Precision Lab styled.
+ *
+ * Features:
+ *   - Pixel-aligned cumulative table (hides "Fixé" column in Bellman-Ford, short "Vérif." label)
+ *   - Full-screen expanded table modal ("Plein écran")
+ *   - Dedicated negative-cycle detection banner on the Bellman-Ford verification pass
+ *   - Structured Relaxation Cards with "Mises à jour" / "Tous les arcs" filter for Bellman-Ford
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Modal,
+  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -30,19 +38,34 @@ import {
   SegmentedControl,
 } from '../components/ui/Primitives';
 
-function CumulativeTraceTable({ trace, stepIndex, vertices }) {
+function shortStepLabel(traceStep) {
+  if (traceStep.phase === 'negative-cycle-detection') return 'Vérif.';
+  return traceStep.label || String(traceStep.iteration);
+}
+
+function formatNum(value) {
+  return value === null || value === undefined ? '∞' : String(value);
+}
+
+// ── Pixel-Aligned Cumulative Table ────────────────────────────────────────────
+function CumulativeTraceTable({ trace, stepIndex, vertices, algorithm, expanded = false }) {
   const { colors, radius } = useTheme();
   const visibleTrace = trace.slice(0, stepIndex + 1);
+  const showFixedCol = algorithm === 'dijkstra';
+
+  const iterW = expanded ? 62 : 50;
+  const colW = expanded ? 76 : 62;
+  const fixedW = expanded ? 86 : 74;
 
   function formatCell(traceStep, vertex) {
     if (traceStep.label === 'Init') {
       return traceStep.d[vertex] ?? '∞';
     }
-    if (traceStep.fixedVertices?.includes(vertex)) return '—';
+    if (showFixedCol && traceStep.fixedVertices?.includes(vertex)) return '—';
     const distance = traceStep.d[vertex];
     if (distance === null || distance === undefined) return '∞';
     const predecessor = traceStep.pred[vertex];
-    return predecessor ? `${distance} ;${predecessor}` : String(distance);
+    return predecessor ? `${distance};${predecessor}` : String(distance);
   }
 
   function fixedLabel(traceStep) {
@@ -62,12 +85,15 @@ function CumulativeTraceTable({ trace, stepIndex, vertices }) {
           { borderColor: colors.border, borderRadius: radius.sm },
         ]}
       >
+        {/* Header Row */}
         <View style={styles.tableRow}>
           <Text
+            numberOfLines={1}
             style={[
               styles.tableCell,
               styles.tableHeader,
               {
+                width: iterW,
                 backgroundColor: colors.surfaceSubtle,
                 borderColor: colors.border,
                 color: colors.textSecondary,
@@ -79,10 +105,12 @@ function CumulativeTraceTable({ trace, stepIndex, vertices }) {
           {vertices.map((vertex) => (
             <Text
               key={vertex}
+              numberOfLines={1}
               style={[
                 styles.tableCell,
                 styles.tableHeader,
                 {
+                  width: colW,
                   backgroundColor: colors.surfaceSubtle,
                   borderColor: colors.border,
                   color: colors.primary,
@@ -92,38 +120,58 @@ function CumulativeTraceTable({ trace, stepIndex, vertices }) {
               d({vertex})
             </Text>
           ))}
-          <Text
-            style={[
-              styles.tableCell,
-              styles.tableHeader,
-              styles.fixedCol,
-              {
-                backgroundColor: colors.primarySoft,
-                borderColor: colors.border,
-                color: colors.primary,
-              },
-            ]}
-          >
-            Sommet fixé
-          </Text>
+          {showFixedCol ? (
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.tableCell,
+                styles.tableHeader,
+                {
+                  width: fixedW,
+                  backgroundColor: colors.primarySoft,
+                  borderColor: colors.border,
+                  color: colors.primary,
+                },
+              ]}
+            >
+              Fixé
+            </Text>
+          ) : null}
         </View>
 
+        {/* Data Rows */}
         {visibleTrace.map((traceStep, idx) => {
           const isCurrent = idx === visibleTrace.length - 1;
+          const isDetection = traceStep.phase === 'negative-cycle-detection';
+          const hasNegCycle = isDetection && traceStep.updates?.length > 0;
+          const rowHighlightBg = hasNegCycle
+            ? colors.dangerSoft
+            : isDetection
+              ? colors.successSoft
+              : colors.accentSoft;
+
           return (
-            <View key={`${traceStep.iteration}-${traceStep.label || idx}`} style={styles.tableRow}>
+            <View key={`${traceStep.iteration}-${traceStep.phase || idx}`} style={styles.tableRow}>
               <Text
+                numberOfLines={1}
                 style={[
                   styles.tableCell,
                   styles.tableHeader,
                   {
-                    backgroundColor: isCurrent ? colors.primarySoft : colors.surfaceSubtle,
+                    width: iterW,
+                    backgroundColor: isCurrent
+                      ? (hasNegCycle ? colors.dangerSoft : colors.primarySoft)
+                      : colors.surfaceSubtle,
                     borderColor: colors.border,
-                    color: isCurrent ? colors.primary : colors.textSecondary,
+                    color: hasNegCycle
+                      ? colors.danger
+                      : isCurrent
+                        ? colors.primary
+                        : colors.textSecondary,
                   },
                 ]}
               >
-                {traceStep.label || traceStep.iteration}
+                {shortStepLabel(traceStep)}
               </Text>
               {vertices.map((vertex) => {
                 const text = formatCell(traceStep, vertex);
@@ -132,11 +180,13 @@ function CumulativeTraceTable({ trace, stepIndex, vertices }) {
                 return (
                   <Text
                     key={vertex}
+                    numberOfLines={1}
                     style={[
                       styles.tableCell,
                       {
+                        width: colW,
                         borderColor: colors.border,
-                        backgroundColor: isCurrent ? colors.accentSoft : colors.surface,
+                        backgroundColor: isCurrent ? rowHighlightBg : colors.surface,
                         color: isDash || isInf ? colors.textMuted : colors.text,
                         fontWeight: isCurrent && !isDash && !isInf ? '700' : '500',
                       },
@@ -146,20 +196,23 @@ function CumulativeTraceTable({ trace, stepIndex, vertices }) {
                   </Text>
                 );
               })}
-              <Text
-                style={[
-                  styles.tableCell,
-                  styles.fixedCol,
-                  {
-                    borderColor: colors.border,
-                    backgroundColor: isCurrent ? colors.primarySoft : colors.surface,
-                    color: colors.primary,
-                    fontWeight: '700',
-                  },
-                ]}
-              >
-                {fixedLabel(traceStep)}
-              </Text>
+              {showFixedCol ? (
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.tableCell,
+                    {
+                      width: fixedW,
+                      borderColor: colors.border,
+                      backgroundColor: isCurrent ? colors.primarySoft : colors.surface,
+                      color: colors.primary,
+                      fontWeight: '700',
+                    },
+                  ]}
+                >
+                  {fixedLabel(traceStep)}
+                </Text>
+              ) : null}
             </View>
           );
         })}
@@ -168,32 +221,46 @@ function CumulativeTraceTable({ trace, stepIndex, vertices }) {
   );
 }
 
-function StepCalculations({ step }) {
+// ── Structured Relaxation Cards ───────────────────────────────────────────────
+function StepCalculations({ step, algorithm, filterMode, onFilterChange, negativeCycle }) {
   const { colors, radius } = useTheme();
   if (!step) return null;
 
-  const lines = step.calculations?.length > 0
-    ? step.calculations
-    : step.updates?.length > 0
-      ? step.updates.map((u) => `• ${u}`)
-      : [];
+  const isInit = step.label === 'Init';
+  const isDetection = step.phase === 'negative-cycle-detection';
+  const relaxations = step.relaxations || [];
+  const updatedCount = relaxations.filter((r) => r.updated).length;
+
+  const visibleRelaxations =
+    algorithm === 'bellman_ford' && filterMode === 'updated' && updatedCount > 0
+      ? relaxations.filter((r) => r.updated)
+      : relaxations;
 
   return (
-    <View
-      style={[
-        styles.calcBox,
-        {
-          backgroundColor: colors.surfaceSubtle,
-          borderColor: colors.border,
-          borderRadius: radius.md,
-        },
-      ]}
-    >
+    <View style={styles.calcSection}>
+      {/* Dedicated Verification Banner for Bellman-Ford final pass */}
+      {isDetection ? (
+        <Banner
+          tone={negativeCycle?.detected ? 'danger' : 'success'}
+          title={
+            negativeCycle?.detected
+              ? 'Circuit négatif détecté (passe |V|)'
+              : 'Aucun circuit négatif détecté (passe |V|)'
+          }
+          message={
+            negativeCycle?.detected
+              ? `${negativeCycle.vertices.join(' → ') || 'Un arc peut encore être relâché.'} — Les distances ne convergent pas.`
+              : 'Aucune distance ne peut être réduite davantage : les plus courts chemins sont optimaux.'
+          }
+          style={{ marginBottom: 12 }}
+        />
+      ) : null}
+
       <View style={styles.calcHeader}>
         <Text style={[styles.calcTitle, { color: colors.text }]}>
-          {step.phase === 'negative-cycle-detection'
-            ? 'Détection de circuit négatif'
-            : step.label === 'Init'
+          {isDetection
+            ? 'Vérification des arcs'
+            : isInit
               ? 'Initialisation'
               : `Calculs — Itération ${step.iteration}`}
         </Text>
@@ -202,21 +269,148 @@ function StepCalculations({ step }) {
         ) : null}
       </View>
 
-      {lines.length > 0 ? (
-        lines.map((line, i) => (
-          <Text key={`${i}-${line}`} style={[styles.calcLine, { color: colors.textSecondary }]}>
-            {line}
-          </Text>
-        ))
-      ) : (
+      {/* Filter pills for Bellman-Ford when there are multiple relaxations */}
+      {algorithm === 'bellman_ford' && !isInit && relaxations.length > 0 ? (
+        <View style={styles.filterRow}>
+          <TouchableOpacity
+            style={[
+              styles.filterPill,
+              {
+                backgroundColor: filterMode === 'updated' ? colors.primarySoft : colors.surfaceSubtle,
+                borderColor: filterMode === 'updated' ? colors.primaryBorder : colors.border,
+                borderRadius: radius.pill,
+              },
+            ]}
+            onPress={() => onFilterChange('updated')}
+          >
+            <Text
+              style={[
+                styles.filterText,
+                { color: filterMode === 'updated' ? colors.primary : colors.textSecondary },
+              ]}
+            >
+              Mises à jour ({updatedCount})
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[
+              styles.filterPill,
+              {
+                backgroundColor: filterMode === 'all' ? colors.primarySoft : colors.surfaceSubtle,
+                borderColor: filterMode === 'all' ? colors.primaryBorder : colors.border,
+                borderRadius: radius.pill,
+              },
+            ]}
+            onPress={() => onFilterChange('all')}
+          >
+            <Text
+              style={[
+                styles.filterText,
+                { color: filterMode === 'all' ? colors.primary : colors.textSecondary },
+              ]}
+            >
+              Tous les arcs ({relaxations.length})
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* Init Step */}
+      {isInit ? (
+        <View
+          style={[
+            styles.initBox,
+            {
+              backgroundColor: colors.surfaceSubtle,
+              borderColor: colors.border,
+              borderRadius: radius.md,
+            },
+          ]}
+        >
+          {(step.calculations || []).map((line, i) => (
+            <Text key={i} style={[styles.monoLine, { color: colors.textSecondary }]}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      ) : relaxations.length === 0 ? (
         <Text style={[styles.calcEmpty, { color: colors.textMuted }]}>
           Aucune relaxation à cette étape.
         </Text>
+      ) : algorithm === 'bellman_ford' && filterMode === 'updated' && updatedCount === 0 ? (
+        <View
+          style={[
+            styles.initBox,
+            {
+              backgroundColor: colors.surfaceSubtle,
+              borderColor: colors.border,
+              borderRadius: radius.md,
+            },
+          ]}
+        >
+          <Text style={[styles.calcEmpty, { color: colors.textSecondary }]}>
+            Aucune distance modifiée sur cette passe ({relaxations.length} arcs vérifiés).
+            Appuyez sur « Tous les arcs » pour voir le détail complet.
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.relaxList}>
+          {visibleRelaxations.map((r, i) => (
+            <View
+              key={`${r.from}-${r.to}-${i}`}
+              style={[
+                styles.relaxCard,
+                {
+                  backgroundColor: r.updated ? colors.surface : colors.surfaceSubtle,
+                  borderColor: r.updated ? colors.primaryBorder : colors.border,
+                  borderLeftColor: r.updated
+                    ? (isDetection ? colors.danger : colors.accent)
+                    : colors.borderStrong,
+                  borderRadius: radius.sm,
+                },
+              ]}
+            >
+              <View style={styles.relaxTop}>
+                <View style={styles.relaxLeft}>
+                  <Text style={[styles.relaxTarget, { color: colors.primary }]}>
+                    d({r.to})
+                  </Text>
+                  <Text style={[styles.relaxEdge, { color: colors.textMuted }]}>
+                    via {r.from} → {r.to} (poids {r.weight})
+                  </Text>
+                </View>
+                <Badge
+                  label={
+                    r.updated
+                      ? (isDetection ? 'Circuit −' : `= ${r.result}`)
+                      : `= ${r.result}`
+                  }
+                  tone={
+                    r.updated
+                      ? (isDetection ? 'danger' : 'success')
+                      : 'neutral'
+                  }
+                />
+              </View>
+
+              <Text style={[styles.relaxFormula, { color: colors.textMuted }]}>
+                min&#123; d({r.to}) ; d({r.from}) + d({r.from},{r.to}) &#125;
+              </Text>
+              <Text style={[styles.relaxValues, { color: colors.text }]}>
+                min&#123; {formatNum(r.oldValue)} ; {r.baseDistance} + {r.weight} &#125; = min&#123; {formatNum(r.oldValue)} ; {r.candidate} &#125; ={' '}
+                <Text style={{ color: r.updated ? colors.success : colors.textSecondary, fontWeight: '800' }}>
+                  {r.result}
+                </Text>
+              </Text>
+            </View>
+          ))}
+        </View>
       )}
     </View>
   );
 }
 
+// ── Main Screen ───────────────────────────────────────────────────────────────
 export default function ShortestPathScreen() {
   const graph = useGraphStore((state) => state.graph);
   const algorithm = useShortestPathStore((state) => state.algorithm);
@@ -239,6 +433,8 @@ export default function ShortestPathScreen() {
   const { colors, radius, typography } = useTheme();
   const [sourceInput, setSourceInput] = useState(storedSource);
   const [destinationInput, setDestinationInput] = useState(storedDestination);
+  const [bfFilter, setBfFilter] = useState('updated');         // 'updated' | 'all'
+  const [fullScreenTable, setFullScreenTable] = useState(false);
 
   const source = sourceInput.trim() || graph.vertices[0] || '';
   const destination =
@@ -446,23 +642,36 @@ export default function ShortestPathScreen() {
         </>
       ) : null}
 
-      {/* Cumulative Trace Card */}
+      {/* Trace Card */}
       {trace.length > 0 ? (
         <>
           <SectionHeader
-            title="Tableau d'itérations"
+            title="Déroulement pas à pas"
             right={<Badge label={`Étape ${stepIndex + 1} / ${trace.length}`} tone="indigo" />}
           />
           <Card>
+            {/* Table Header Bar with Fullscreen Action */}
+            <View style={styles.traceToolbar}>
+              <Text style={[typography.bodyMedium, { color: colors.text }]}>
+                Tableau cumulatif
+              </Text>
+              <Button
+                label="Plein écran"
+                icon="expand-outline"
+                variant="secondary"
+                size="sm"
+                onPress={() => setFullScreenTable(true)}
+              />
+            </View>
+
             <CumulativeTraceTable
               trace={trace}
               stepIndex={stepIndex}
               vertices={graph.vertices}
+              algorithm={algorithm}
             />
 
-            <StepCalculations step={currentStep} />
-
-            {/* Transport controls */}
+            {/* Playback controls */}
             <View style={styles.controls}>
               <Button
                 icon="play-skip-back-outline"
@@ -521,12 +730,21 @@ export default function ShortestPathScreen() {
                         { color: active ? '#fff' : colors.textSecondary },
                       ]}
                     >
-                      {step.label || step.iteration}
+                      {shortStepLabel(step)}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
+
+            {/* Structured Relaxation Cards */}
+            <StepCalculations
+              step={currentStep}
+              algorithm={algorithm}
+              filterMode={bfFilter}
+              onFilterChange={setBfFilter}
+              negativeCycle={result?.negativeCycle}
+            />
           </Card>
         </>
       ) : (
@@ -536,6 +754,75 @@ export default function ShortestPathScreen() {
           hint="Choisissez une source et une destination puis lancez l'algorithme pour afficher le tableau cumulatif pas à pas."
         />
       )}
+
+      {/* Fullscreen Table Modal */}
+      <Modal
+        visible={fullScreenTable}
+        animationType="slide"
+        onRequestClose={() => setFullScreenTable(false)}
+      >
+        <SafeAreaView style={[styles.fsContainer, { backgroundColor: colors.bg }]}>
+          <View
+            style={[
+              styles.fsHeader,
+              { backgroundColor: colors.surface, borderBottomColor: colors.border },
+            ]}
+          >
+            <View>
+              <Text style={[typography.h2, { color: colors.text }]}>
+                {algorithm === 'dijkstra' ? 'Tableau Dijkstra' : 'Tableau Bellman-Ford'}
+              </Text>
+              <Text style={[typography.caption, { color: colors.textMuted }]}>
+                Étape {stepIndex + 1} / {trace.length} · Faites glisser pour explorer
+              </Text>
+            </View>
+            <Button
+              label="Fermer"
+              icon="close"
+              variant="secondary"
+              size="sm"
+              onPress={() => setFullScreenTable(false)}
+            />
+          </View>
+
+          <ScrollView contentContainerStyle={styles.fsContent}>
+            <CumulativeTraceTable
+              trace={trace}
+              stepIndex={stepIndex}
+              vertices={graph.vertices}
+              algorithm={algorithm}
+              expanded
+            />
+
+            <View style={[styles.controls, { marginTop: 18 }]}>
+              <Button
+                icon="play-skip-back-outline"
+                variant="outline"
+                size="sm"
+                onPress={reset}
+                disabled={stepIndex === 0}
+                style={styles.ctrlBtn}
+              />
+              <Button
+                icon="chevron-back"
+                variant="outline"
+                size="sm"
+                onPress={previousStep}
+                disabled={stepIndex === 0}
+                style={styles.ctrlBtn}
+              />
+              <Button
+                label="Étape suiv."
+                icon="chevron-forward"
+                size="sm"
+                onPress={nextStep}
+                disabled={stepIndex >= trace.length - 1}
+                style={{ flex: 2 }}
+              />
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </ScrollView>
   );
 }
@@ -587,6 +874,12 @@ const styles = StyleSheet.create({
   },
   sumTitle: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   sumText: { fontSize: 12, fontFamily: MONO_FONT, lineHeight: 18, marginTop: 4 },
+  traceToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
   tableWrap: {
     borderWidth: 1,
     overflow: 'hidden',
@@ -594,35 +887,13 @@ const styles = StyleSheet.create({
   tableRow: { flexDirection: 'row' },
   tableCell: {
     borderWidth: 0.5,
-    minWidth: 56,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
+    paddingHorizontal: 4,
+    paddingVertical: 8,
     textAlign: 'center',
     fontSize: 12,
     fontFamily: MONO_FONT,
   },
   tableHeader: { fontWeight: '700' },
-  fixedCol: { minWidth: 82 },
-  calcBox: {
-    borderWidth: 1,
-    marginTop: 12,
-    padding: 12,
-  },
-  calcHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-    gap: 8,
-  },
-  calcTitle: { fontSize: 13, fontWeight: '700' },
-  calcLine: {
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    lineHeight: 18,
-    marginTop: 2,
-  },
-  calcEmpty: { fontSize: 12 },
   controls: {
     flexDirection: 'row',
     gap: 8,
@@ -644,5 +915,93 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     fontFamily: MONO_FONT,
+  },
+  calcSection: {
+    marginTop: 16,
+  },
+  calcHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    gap: 8,
+  },
+  calcTitle: { fontSize: 14, fontWeight: '700' },
+  filterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 10,
+  },
+  filterPill: {
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+  },
+  filterText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  initBox: {
+    borderWidth: 1,
+    padding: 12,
+    gap: 4,
+  },
+  monoLine: {
+    fontFamily: MONO_FONT,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  calcEmpty: { fontSize: 12, lineHeight: 18 },
+  relaxList: {
+    gap: 8,
+  },
+  relaxCard: {
+    borderWidth: 1,
+    borderLeftWidth: 3.5,
+    padding: 10,
+    gap: 4,
+  },
+  relaxTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  relaxLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  relaxTarget: {
+    fontSize: 13,
+    fontWeight: '800',
+    fontFamily: MONO_FONT,
+  },
+  relaxEdge: {
+    fontSize: 11,
+    fontFamily: MONO_FONT,
+    flexShrink: 1,
+  },
+  relaxFormula: {
+    fontSize: 11,
+    fontFamily: MONO_FONT,
+  },
+  relaxValues: {
+    fontSize: 12,
+    fontFamily: MONO_FONT,
+  },
+  fsContainer: { flex: 1 },
+  fsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+  },
+  fsContent: {
+    padding: 16,
+    paddingBottom: 32,
   },
 });

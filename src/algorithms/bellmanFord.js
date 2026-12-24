@@ -142,6 +142,7 @@ export function bellmanFord(graph, source, destination) {
     d: snapshot(vertices, distances, predecessors).d,
     pred: snapshot(vertices, distances, predecessors).pred,
     calculations: [`d(${source}) = 0`, `d(i) = +∞ pour tout i ≠ ${source}`],
+    relaxations: [],
     updates: [],
     phase: 'initialization',
   });
@@ -151,21 +152,36 @@ export function bellmanFord(graph, source, destination) {
   for (let iteration = 1; iteration < vertices.length; iteration += 1) {
     const updates = [];
     const calculations = [];
+    const relaxations = [];
     edges.forEach((edge) => {
       if (!Number.isFinite(distances[edge.from])) return;
       const oldValue = distances[edge.to];
-      const candidate = distances[edge.from] + edge.weight;
+      const baseDistance = distances[edge.from];
+      const candidate = baseDistance + edge.weight;
       const oldText = formatOldValue(oldValue);
       const candidateText = formatOldValue(candidate);
-      const chosenText = formatOldValue(
-        Number.isFinite(oldValue) ? Math.min(oldValue, candidate) : candidate
-      );
+      const chosenValue = Number.isFinite(oldValue)
+        ? Math.min(oldValue, candidate)
+        : candidate;
+      const chosenText = formatOldValue(chosenValue);
+      const improved = candidate < oldValue;
+
       calculations.push(
         `d(${edge.to}) = min{d(${edge.to}); d(${edge.from}) + d(${edge.from},${edge.to})} `
-        + `= min{${oldText}, ${distances[edge.from]} + ${edge.weight}} `
+        + `= min{${oldText}, ${baseDistance} + ${edge.weight}} `
         + `= min{${oldText}, ${candidateText}} = ${chosenText}`
       );
-      if (candidate < distances[edge.to]) {
+      relaxations.push({
+        from: edge.from,
+        to: edge.to,
+        weight: edge.weight,
+        oldValue: Number.isFinite(oldValue) ? oldValue : null,
+        baseDistance,
+        candidate,
+        result: chosenValue,
+        updated: improved,
+      });
+      if (improved) {
         distances[edge.to] = candidate;
         predecessors[edge.to] = edge.from;
         updates.push(`d(${edge.to}) ← ${candidate} via ${edge.from} (poids ${edge.weight})`);
@@ -182,6 +198,7 @@ export function bellmanFord(graph, source, destination) {
       d: state.d,
       pred: state.pred,
       calculations,
+      relaxations,
       updates,
       phase: 'relaxation',
     });
@@ -190,17 +207,34 @@ export function bellmanFord(graph, source, destination) {
 
   const detectionUpdates = [];
   const detectionCalculations = [];
+  const detectionRelaxations = [];
   let updatedVertex = null;
   edges.forEach((edge) => {
     if (!Number.isFinite(distances[edge.from])) return;
     const oldValue = distances[edge.to];
-    const candidate = distances[edge.from] + edge.weight;
+    const baseDistance = distances[edge.from];
+    const candidate = baseDistance + edge.weight;
+    const chosenValue = Number.isFinite(oldValue)
+      ? Math.min(oldValue, candidate)
+      : candidate;
+    const improved = candidate < oldValue;
+
     detectionCalculations.push(
       `d(${edge.to}) = min{d(${edge.to}); d(${edge.from}) + d(${edge.from},${edge.to})} `
-      + `= min{${formatOldValue(oldValue)}, ${distances[edge.from]} + ${edge.weight}} `
-      + `= ${formatOldValue(Number.isFinite(oldValue) ? Math.min(oldValue, candidate) : candidate)}`
+      + `= min{${formatOldValue(oldValue)}, ${baseDistance} + ${edge.weight}} `
+      + `= ${formatOldValue(chosenValue)}`
     );
-    if (candidate < oldValue) {
+    detectionRelaxations.push({
+      from: edge.from,
+      to: edge.to,
+      weight: edge.weight,
+      oldValue: Number.isFinite(oldValue) ? oldValue : null,
+      baseDistance,
+      candidate,
+      result: chosenValue,
+      updated: improved,
+    });
+    if (improved) {
       updatedVertex = edge.to;
       detectionUpdates.push(
         `Circuit négatif accessible via ${edge.from} → ${edge.to}.`
@@ -218,6 +252,7 @@ export function bellmanFord(graph, source, destination) {
     d: detectionState.d,
     pred: detectionState.pred,
     calculations: detectionCalculations,
+    relaxations: detectionRelaxations,
     updates: detectionUpdates,
     phase: 'negative-cycle-detection',
   });

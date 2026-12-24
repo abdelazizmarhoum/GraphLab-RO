@@ -25,7 +25,7 @@ import useGraphStore from '../store/graphStore';
 import useTheme from '../theme/useTheme';
 import { MONO_FONT } from '../theme/tokens';
 import { validateGraph } from '../graph/validate';
-import { parseEdgeList, parseAdjacencyMatrix } from '../graph/parser';
+import { parseEdgeList } from '../graph/parser';
 import {
   createGraph as dbCreateGraph,
   updateGraph as dbUpdateGraph,
@@ -36,7 +36,6 @@ import {
 import {
   Banner,
   Button,
-  SegmentedControl,
 } from '../components/ui/Primitives';
 
 const MODES = {
@@ -76,11 +75,8 @@ export default function EditorScreen({ navigation, route }) {
   const [showTextInput, setShowTextInput] = useState(
     Boolean(route?.params?.openTextInput)
   );
-  const [textMode, setTextMode]             = useState('edgeList');
   const [textValue, setTextValue]           = useState('');
   const [textError, setTextError]           = useState('');
-  const [importDirected, setImportDirected] = useState(false);
-  const [importWeighted, setImportWeighted] = useState(false);
 
   const [showVertexModal, setShowVertexModal]   = useState(false);
   const [newVertexName, setNewVertexName]       = useState('');
@@ -232,9 +228,7 @@ export default function EditorScreen({ navigation, route }) {
 
   function handleTextImport() {
     setTextError('');
-    const result = textMode === 'edgeList'
-      ? parseEdgeList(textValue)
-      : parseAdjacencyMatrix(textValue, importDirected, importWeighted);
+    const result = parseEdgeList(textValue);
 
     if (!result.success) {
       setTextError(result.errors.join('\n'));
@@ -299,10 +293,8 @@ export default function EditorScreen({ navigation, route }) {
     doSave(n);
   }
 
-  function openTextImport(initialMode = 'edgeList') {
-    setTextMode(initialMode);
-    setImportDirected(graph.directed);
-    setImportWeighted(graph.weighted);
+  function openTextImport() {
+    setTextError('');
     setShowTextInput(true);
   }
 
@@ -475,8 +467,8 @@ export default function EditorScreen({ navigation, route }) {
           ]}
           onPress={() => navigation.navigate('Analyse')}
         >
-          <Ionicons name="analytics-outline" size={15} color="#fff" />
-          <Text style={styles.navBtnText}>Analyser</Text>
+          <Ionicons name="analytics-outline" size={14} color="#fff" />
+          <Text style={styles.navBtnText} numberOfLines={1}>Analyse</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[
@@ -485,8 +477,18 @@ export default function EditorScreen({ navigation, route }) {
           ]}
           onPress={() => navigation.navigate('PlusCourtChemin')}
         >
-          <Ionicons name="navigate-outline" size={15} color="#fff" />
-          <Text style={styles.navBtnText}>+ Court Chemin</Text>
+          <Ionicons name="navigate-outline" size={14} color="#fff" />
+          <Text style={styles.navBtnText} numberOfLines={1}>Chemin</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.navBtn,
+            { backgroundColor: colors.primary, borderRadius: radius.sm },
+          ]}
+          onPress={() => navigation.navigate('Kruskal')}
+        >
+          <Ionicons name="git-branch-outline" size={14} color="#fff" />
+          <Text style={styles.navBtnText} numberOfLines={1}>Kruskal</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[
@@ -495,8 +497,8 @@ export default function EditorScreen({ navigation, route }) {
           ]}
           onPress={() => navigation.navigate('Coloration')}
         >
-          <Ionicons name="color-palette-outline" size={15} color="#fff" />
-          <Text style={styles.navBtnText}>Coloration</Text>
+          <Ionicons name="color-palette-outline" size={14} color="#fff" />
+          <Text style={styles.navBtnText} numberOfLines={1}>Couleur</Text>
         </TouchableOpacity>
       </View>
 
@@ -657,51 +659,13 @@ export default function EditorScreen({ navigation, route }) {
               ]}
             >
               <View style={[styles.modalHandle, { backgroundColor: colors.borderStrong }]} />
-              <Text style={[typography.h2, { color: colors.text, marginBottom: 12 }]}>
-                Import textuel
+              <Text style={[typography.h2, { color: colors.text, marginBottom: 6 }]}>
+                Importer une liste d&apos;arêtes
               </Text>
 
-              <SegmentedControl
-                value={textMode}
-                onChange={(val) => {
-                  setTextMode(val);
-                  setTextError('');
-                }}
-                options={[
-                  { value: 'edgeList', label: "Liste d'arêtes", icon: 'list-outline' },
-                  { value: 'matrix',   label: 'Matrice',        icon: 'grid-outline' },
-                ]}
-                style={{ marginBottom: 10 }}
-              />
-
-              <Text style={[typography.caption, { color: colors.textMuted, marginBottom: 8 }]}>
-                {textMode === 'edgeList'
-                  ? 'Formats : A-B  |  A->B  |  A-B:4  |  A->B:-2'
-                  : 'Lignes de nombres séparés par espaces. Première ligne optionnelle = noms de sommets.'}
+              <Text style={[typography.caption, { color: colors.textMuted, marginBottom: 12 }]}>
+                Formats : A-B  |  A-&gt;B  |  A-B:4  |  A-&gt;B:-2
               </Text>
-
-              {textMode === 'matrix' && (
-                <View style={styles.importOptions}>
-                  <View style={styles.toggle}>
-                    <Text style={[styles.toggleLabel, { color: colors.textSecondary }]}>Orienté</Text>
-                    <Switch
-                      value={importDirected}
-                      onValueChange={setImportDirected}
-                      trackColor={{ false: colors.surfaceMuted, true: colors.primary }}
-                      thumbColor="#fff"
-                    />
-                  </View>
-                  <View style={styles.toggle}>
-                    <Text style={[styles.toggleLabel, { color: colors.textSecondary }]}>Valué</Text>
-                    <Switch
-                      value={importWeighted}
-                      onValueChange={setImportWeighted}
-                      trackColor={{ false: colors.surfaceMuted, true: colors.accent }}
-                      thumbColor="#fff"
-                    />
-                  </View>
-                </View>
-              )}
 
               <TextInput
                 style={[
@@ -719,11 +683,7 @@ export default function EditorScreen({ navigation, route }) {
                   setTextValue(v);
                   setTextError('');
                 }}
-                placeholder={
-                  textMode === 'edgeList'
-                    ? 'A->B:3\nB->C:1\nA->C:7'
-                    : 'A B C\n0 1 1\n1 0 1\n1 1 0'
-                }
+                placeholder={'A->B:3\nB->C:1\nA->C:7'}
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}

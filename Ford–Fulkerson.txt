@@ -1,0 +1,68 @@
+**Ford–Fulkerson** (and its deterministic BFS variant, **Edmonds–Karp**) solves the **Maximum Flow** problem by repeatedly finding a valid path from the source $s$ to the sink $t$ in a **residual graph**, pushing as much flow as possible along that path, and repeating until no such path exists.
+
+The reason it feels calculation-heavy—and why reverse edges exist—is that a naive first route can trap flow on a suboptimal branch. Reverse edges in the residual graph act as an **accounting undo mechanism**: pushing flow along a backward edge $v \to u$ reduces the real flow on the original edge $u \to v$, freeing capacity to reroute elsewhere.
+
+---
+
+## Complete Algorithm (Step by Step)
+
+### Phase 0: Setup & Conventions
+* You have a directed graph $G = (V, E)$, a source $s$, a sink $t$, and for every edge $(u, v) \in E$ a non-negative capacity $c(u, v)$.
+* Initialize the current flow $f(u, v) = 0$ on every edge.
+* Maintain **two numbers** on each original edge $(u, v)$: its flow $f(u, v)$ and its capacity $c(u, v)$, typically written as $f / c$.
+
+### Phase 1: Build the Residual Graph $G_f$
+For every original directed edge $(u, v)$ with capacity $c(u, v)$ and current flow $f(u, v)$:
+1. **Forward residual capacity:** $r_f^+(u, v) = c(u, v) - f(u, v)$. If $r_f^+(u, v) > 0$, include the directed edge $u \to v$ in $G_f$ with residual weight $r_f^+(u, v)$.
+2. **Backward (reverse) residual capacity:** $r_f^-(u, v) = f(u, v)$. If $r_f^-(u, v) > 0$, include the reverse directed edge $v \to u$ in $G_f$ with residual weight $r_f^-(u, v)$.
+
+*(If a graph has antiparallel original edges—both $u \to v$ and $v \to u$—keep their residual capacities separate per edge during updates so you don't overwrite one with the other.)*
+
+### Phase 2: Find an Augmenting Path
+* Search $G_f$ from $s$ to $t$ using **DFS** (classic Ford–Fulkerson) or **BFS** (Edmonds–Karp, which guarantees polynomial time $O(V E^2)$ and avoids bad non-integer or huge-capacity loops).
+* **Termination condition:** If $t$ is **not reachable** from $s$ in $G_f$, **stop**. The current flow $f$ is maximum.
+
+### Phase 3: Compute the Bottleneck ($\Delta$)
+* Along the chosen path $P = (s = v_0 \to v_1 \to \dots \to v_k = t)$ in $G_f$, look at the residual weight of every edge on $P$.
+* Set $\Delta = \min_{(x, y) \in P} r_f(x, y)$. This is the maximum extra flow that fits through the tightest link on $P$.
+
+### Phase 4: Augment (Update) the Flow
+Walk along each edge $(x, y)$ in $P$:
+* **Case A — $(x, y)$ is a forward edge** (it corresponds to an original edge $(x, y) \in E$):
+  $$f(x, y) \leftarrow f(x, y) + \Delta$$
+* **Case B — $(x, y)$ is a backward edge** (it was created as the reverse of an original edge $(y, x) \in E$):
+  $$f(y, x) \leftarrow f(y, x) - \Delta$$
+
+### Phase 5: Repeat
+* Return to **Phase 1** with the updated flow values $f$ and rebuild $G_f$.
+
+---
+
+## Worked Walkthrough (Including a Reverse Edge)
+
+Consider vertices $\{s, a, b, t\}$ with capacities:
+* $s \to a : 10$, $\quad s \to b : 10$
+* $a \to b : 2$
+* $a \to t : 4$, $\quad b \to t : 9$
+
+1. **Iteration 1:** Start at $0/c$. Suppose we pick $s \to a \to b \to t$.
+   * Bottleneck $\Delta = \min(10, 2, 9) = 2$.
+   * Flows become: $f(s,a)=2$, $f(a,b)=2$, $f(b,t)=2$.
+   * In $G_f$, $a \to b$ now has **no** forward edge ($2 - 2 = 0$), so $b \to a$ appears with residual capacity $2$.
+2. **Iteration 2:** Suppose we pick $s \to a \to t$.
+   * Bottleneck $\Delta = \min(8, 4) = 4$.
+   * Flows become: $f(s,a)=6$, $f(a,t)=4$.
+3. **Iteration 3:** Pick $s \to b \to t$.
+   * Bottleneck $\Delta = \min(10, 7) = 7$.
+   * Flows become: $f(s,b)=7$, $f(b,t)=9$.
+4. **Iteration 4:** Now $s \to a$ has residual $4$, $a \to t$ has residual $0$, $s \to b$ has residual $3$, $b \to t$ has residual $0$—**but** $b \to a$ has residual $2$. So the augmenting path $s \to b \to a \to t$ is **not** available only because $a \to t$ is saturated; in a variant where $a \to t$ had capacity $8$, that reverse edge $b \to a$ would cancel $2$ units of $a \to b$ and reroute them to $t$.
+   * With the capacities above, $t$ is unreachable, so total max flow is $f(s,a) + f(s,b) = 6 + 7 = 13$ (matching the min-cut capacity across $\{s, a, b\}$ to $\{t\}$, which is $4 + 9 = 13$, or across $\{s\}$ to $\{a, b, t\}$, which is $10 + 10 = 20$—wait: $s \to a$ is $10$ and $s \to b$ is $10$, so $\{s,b\}$ to $\{a,t\}$ is $10 + 4 = 14$, and $\{s\}$ to $\{a,b,t\}$ is $20$; let's check our numbers: $s \to a$ has $f=6$, $s \to b$ has $f=7$, so total out of $s$ is $13$, and the cut $S=\{s,b\}, T=\{a,t\}$ has edges $s\to a$ (10) and $b\to t$ (9) — wait: in our walk $f(s,a)=6$ and $f(b,t)=9$, so $6+9=15$? Check Iteration 1–3: $f(s,a)=2+4=6$, $f(a,b)=2$, $f(a,t)=4$ (flow conservation at $a$: in $6$, out $2+4=6$, OK). $f(s,b)=7$, $f(b,t)=2+7=9$ (flow conservation at $b$: in $7+2=9$, out $9$, OK). At $t$: in $4+9=13$. So max flow is **13**, and the bottleneck cut is $\{s, a, b\}$? No, $\{s, a\}$ to $\{b, t\}$ has $s\to b (10) + a\to b (2) + a\to t (4) = 16$; $\{s\}$ is $20$; $\{s,b\}$ to $\{a,t\}$ has $s\to a (10) + b\to t (9) = 19$ — actually $s \to a$ only used $6$ of $10$, and the min-cut on this graph is $\{s, b\}$? No, the cut with capacity $13$ is **not** a single cut unless we check flow conservation: total flow leaving $s$ is $6+7=13$, so by Max-Flow Min-Cut the minimum cut capacity *must* be $13$—specifically, $S=\{s,b,t\}$? No, in our graph $a \to t$ is $4$ and $b \to t$ is $9$, so $S=\{s,a,b\}$ has cut $a\to t (4) + b\to t (9) = 13$! Yes: $4 + 9 = 13$.)
+
+---
+
+## Key Invariants & Exam Checks
+
+* **Flow conservation:** For every node $v \notin \{s, t\}$, $\sum f(\text{in}) = \sum f(\text{out})$. If a step breaks this, you forgot to subtract $\Delta$ on a backward edge or updated the wrong orientation.
+* **Capacity bounds:** Always $0 \le f(u, v) \le c(u, v)$.
+* **Value check:** Net flow leaving $s$ equals net flow entering $t$.
+* **Irrational capacities warning:** With real/irrational capacities, basic DFS Ford–Fulkerson can fail to converge or converge to the wrong value; BFS (**Edmonds–Karp**) avoids that trap.

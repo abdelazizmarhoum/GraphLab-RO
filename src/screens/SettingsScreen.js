@@ -9,9 +9,12 @@ import {
   Text,
   StyleSheet,
   Alert,
+  Linking,
   ScrollView,
+  TouchableOpacity,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { Ionicons } from '@expo/vector-icons';
 
 import useTheme from '../theme/useTheme';
 import { setThemeMode } from '../db/settingsRepository';
@@ -26,7 +29,7 @@ import {
 
 export default function SettingsScreen() {
   const db = useSQLiteContext();
-  const { colors, mode, setMode, typography } = useTheme();
+  const { colors, mode, setMode, radius, typography } = useTheme();
 
   async function handleThemeChange(nextMode) {
     setMode(nextMode);
@@ -108,6 +111,31 @@ export default function SettingsScreen() {
         <Text style={[typography.caption, { color: colors.textMuted, marginTop: 6 }]}>
           Tous les algorithmes et sauvegardes fonctionnent localement sur votre appareil.
         </Text>
+
+        <View style={[styles.authorSection, { borderTopColor: colors.border }]}>
+          <Text style={[typography.caption, { color: colors.textMuted }]}>Créé par</Text>
+          <Text style={[typography.bodyMedium, { color: colors.text, marginTop: 2 }]}>
+            Marhoum Abdelaziz
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.78}
+            onPress={() => Linking.openURL('https://github.com/abdelazizmarhoum')}
+            style={[
+              styles.githubRow,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                borderRadius: radius.md,
+              },
+            ]}
+          >
+            <Ionicons name="logo-github" size={18} color={colors.text} />
+            <Text style={[styles.githubText, { color: colors.primary }]} numberOfLines={1}>
+              github.com/abdelazizmarhoum
+            </Text>
+            <Ionicons name="open-outline" size={15} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
       </Card>
     </ScrollView>
   );
@@ -120,5 +148,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  authorSection: {
+    borderTopWidth: 1,
+    marginTop: 14,
+    paddingTop: 12,
+  },
+  githubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginTop: 10,
+  },
+  githubText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

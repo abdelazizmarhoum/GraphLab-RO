@@ -146,6 +146,7 @@ export function dijkstra(graph, source, destination) {
     d: snapshot(vertices, distances, predecessors).d,
     pred: snapshot(vertices, distances, predecessors).pred,
     calculations: [`d(${source}) = 0`, `d(i) = +∞ pour tout i ≠ ${source}`],
+    relaxations: [],
     updates: [],
   });
 
@@ -154,23 +155,38 @@ export function dijkstra(graph, source, destination) {
   for (let iteration = 1; iteration < vertices.length; iteration += 1) {
     const updates = [];
     const calculations = [];
+    const relaxations = [];
 
     outgoingEdges(graph, selectedForUpdate)
       .forEach((edge) => {
         if (visited.has(edge.to)) return;
         const oldValue = distances[edge.to];
-        const candidate = distances[selectedForUpdate] + edge.weight;
+        const baseDistance = distances[selectedForUpdate];
+        const candidate = baseDistance + edge.weight;
         const oldText = formatOldValue(oldValue);
         const candidateText = formatOldValue(candidate);
-        const chosenText = formatOldValue(
-          Number.isFinite(oldValue) ? Math.min(oldValue, candidate) : candidate
-        );
+        const chosenValue = Number.isFinite(oldValue)
+          ? Math.min(oldValue, candidate)
+          : candidate;
+        const chosenText = formatOldValue(chosenValue);
+        const improved = candidate < oldValue;
+
         calculations.push(
           `d(${edge.to}) = min{d(${edge.to}); d(${selectedForUpdate}) + d(${selectedForUpdate},${edge.to})} `
-          + `= min{${oldText}, ${distances[selectedForUpdate]} + ${edge.weight}} `
+          + `= min{${oldText}, ${baseDistance} + ${edge.weight}} `
           + `= min{${oldText}, ${candidateText}} = ${chosenText}`
         );
-        if (candidate < distances[edge.to]) {
+        relaxations.push({
+          from: selectedForUpdate,
+          to: edge.to,
+          weight: edge.weight,
+          oldValue: Number.isFinite(oldValue) ? oldValue : null,
+          baseDistance,
+          candidate,
+          result: chosenValue,
+          updated: improved,
+        });
+        if (improved) {
           distances[edge.to] = candidate;
           predecessors[edge.to] = selectedForUpdate;
           updates.push(`d(${edge.to}) ← ${candidate} via ${selectedForUpdate}`);
@@ -198,6 +214,7 @@ export function dijkstra(graph, source, destination) {
       d: state.d,
       pred: state.pred,
       calculations,
+      relaxations,
       updates,
     });
     selectedForUpdate = selected;

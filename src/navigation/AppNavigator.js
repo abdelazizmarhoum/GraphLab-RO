@@ -26,6 +26,7 @@ import EditorScreen       from '../screens/EditorScreen';
 import SettingsScreen     from '../screens/SettingsScreen';
 import AnalyseScreen      from '../screens/AnalyseScreen';
 import ShortestPathScreen from '../screens/ShortestPathScreen';
+import KruskalScreen      from '../screens/KruskalScreen';
 import ColoringScreen     from '../screens/ColoringScreen';
 
 const MainTab      = createBottomTabNavigator();
@@ -75,6 +76,11 @@ function GraphesNavigator() {
         name="PlusCourtChemin"
         component={ShortestPathScreen}
         options={{ title: 'Plus Court Chemin' }}
+      />
+      <GraphesStack.Screen
+        name="Kruskal"
+        component={KruskalScreen}
+        options={{ title: 'Kruskal (ACM)' }}
       />
       <GraphesStack.Screen
         name="Coloration"

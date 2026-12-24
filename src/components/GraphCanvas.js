@@ -73,11 +73,13 @@ function initCy(graphData) {
     cy.destroy();
   }
 
+  var layoutName = (graphData.edges && graphData.edges.length > 0) ? 'cose' : 'circle';
+
   cy = cytoscape({
     container: document.getElementById('cy'),
     elements: elements,
     style: buildStyle(graphData.directed, isDark),
-    layout: { name: 'cose', animate: false, padding: 44 },
+    layout: { name: layoutName, animate: false, padding: 44 },
     userZoomingEnabled: true,
     userPanningEnabled: true,
     boxSelectionEnabled: false,
@@ -184,6 +186,28 @@ function buildStyle(directed, dark) {
       }
     },
     {
+      selector: 'edge.mst-accepted',
+      style: {
+        'line-color': dark ? '#10B981' : '#059669',
+        'width': 3.5,
+      }
+    },
+    {
+      selector: 'edge.mst-current',
+      style: {
+        'line-color': highlightCol,
+        'width': 4.2,
+      }
+    },
+    {
+      selector: 'edge.mst-rejected',
+      style: {
+        'line-color': dark ? '#F87171' : '#DC2626',
+        'line-style': 'dashed',
+        'width': 2.8,
+      }
+    },
+    {
       selector: 'edge.loop',
       style: { 'curve-style': 'loop' }
     },
@@ -283,6 +307,58 @@ function handleMessage(msg) {
           }
         }
         break;
+      case 'HIGHLIGHT_EDGES':
+        if (cy) {
+          cy.elements().removeClass('highlighted');
+          var edgeList = data.payload || [];
+          edgeList.forEach(function(e) {
+            cy.getElementById(e.from).addClass('highlighted');
+            cy.getElementById(e.to).addClass('highlighted');
+            var direct = cy.edges('[source = "' + e.from + '"][target = "' + e.to + '"]');
+            if (direct.length > 0) {
+              direct.addClass('highlighted');
+            } else {
+              cy.edges('[source = "' + e.to + '"][target = "' + e.from + '"]').addClass('highlighted');
+            }
+          });
+        }
+        break;
+      case 'SYNC_MST_STEP':
+        if (cy) {
+          cy.edges().remove();
+          cy.nodes().removeClass('highlighted');
+          var accepted = data.payload.accepted || [];
+          var current = data.payload.current || null;
+          var rejected = data.payload.rejected || null;
+
+          accepted.forEach(function(e, idx) {
+            var isLatest = current && e.from === current.from && e.to === current.to && e.weight === current.weight;
+            cy.add({
+              data: {
+                id: 'mst_' + idx,
+                source: e.from,
+                target: e.to,
+                label: e.weight !== null && e.weight !== undefined ? String(e.weight) : '',
+              },
+              classes: isLatest ? 'mst-current' : 'mst-accepted',
+            });
+            cy.getElementById(e.from).addClass('highlighted');
+            cy.getElementById(e.to).addClass('highlighted');
+          });
+
+          if (rejected) {
+            cy.add({
+              data: {
+                id: 'mst_rejected',
+                source: rejected.from,
+                target: rejected.to,
+                label: rejected.weight !== null && rejected.weight !== undefined ? String(rejected.weight) : '',
+              },
+              classes: 'mst-rejected',
+            });
+          }
+        }
+        break;
       case 'HIGHLIGHT_COLORING':
         if (cy) {
           var coloring = data.payload || {};
@@ -368,6 +444,12 @@ const GraphCanvas = forwardRef(function GraphCanvas(
     },
     highlightPath(vertexIds) {
       send('HIGHLIGHT_PATH', vertexIds);
+    },
+    highlightEdges(edges) {
+      send('HIGHLIGHT_EDGES', edges);
+    },
+    syncMstStep(accepted, current, rejected) {
+      send('SYNC_MST_STEP', { accepted, current, rejected });
     },
     highlightColoring(coloringMap) {
       send('HIGHLIGHT_COLORING', coloringMap);
