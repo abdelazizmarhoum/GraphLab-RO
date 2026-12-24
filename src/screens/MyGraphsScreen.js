@@ -20,11 +20,13 @@ import { Ionicons } from '@expo/vector-icons';
 import useGraphStore from '../store/graphStore';
 import useTheme from '../theme/useTheme';
 import { getAllGraphs, deleteGraph } from '../db/graphRepository';
+import { GRAPH_EXAMPLES } from '../graph/examples';
 import {
   Badge,
   Button,
   Card,
   EmptyState,
+  SectionHeader,
 } from '../components/ui/Primitives';
 
 export default function MyGraphsScreen({ navigation }) {
@@ -69,6 +71,20 @@ export default function MyGraphsScreen({ navigation }) {
       { directed: item.directed, weighted: item.weighted, vertices: item.vertices, edges: item.edges },
       item.name,
       item.id
+    );
+    navigation.navigate('Éditeur');
+  }
+
+  function handleOpenExample(example) {
+    storeLoad(
+      {
+        directed: example.graph.directed,
+        weighted: example.graph.weighted,
+        vertices: [...example.graph.vertices],
+        edges: example.graph.edges.map((e) => ({ ...e })),
+      },
+      example.name,
+      null
     );
     navigation.navigate('Éditeur');
   }
@@ -129,11 +145,66 @@ export default function MyGraphsScreen({ navigation }) {
           </View>
         }
         ListEmptyComponent={
-          <EmptyState
-            icon="git-network-outline"
-            title="Aucun graphe sauvegardé"
-            hint="Créez un graphe sur le tableau blanc interactif ou importez une liste d’arêtes / matrice."
-          />
+          <View>
+            <EmptyState
+              icon="git-network-outline"
+              title="Aucun graphe sauvegardé"
+              hint="Créez votre propre graphe ou essayez l’un des exemples ci-dessous pour découvrir les algorithmes."
+            />
+            <SectionHeader title="Exemples prêts à tester" style={{ marginTop: 4 }} />
+            {GRAPH_EXAMPLES.map((example) => (
+              <TouchableOpacity
+                key={example.id}
+                activeOpacity={0.82}
+                onPress={() => handleOpenExample(example)}
+              >
+                <Card style={styles.card}>
+                  <View style={styles.cardTop}>
+                    <View
+                      style={[
+                        styles.graphIcon,
+                        {
+                          backgroundColor: colors.accentSoft,
+                          borderColor: colors.accentBorder,
+                          borderRadius: radius.md,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={example.icon}
+                        size={20}
+                        color={colors.accent}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[typography.h3, { color: colors.text }]} numberOfLines={1}>
+                        {example.name}
+                      </Text>
+                      <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 2 }]}>
+                        {example.description}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                  </View>
+
+                  <View style={styles.badgeRow}>
+                    <Badge
+                      label={example.graph.directed ? 'Orienté' : 'Non orienté'}
+                      tone={example.graph.directed ? 'indigo' : 'neutral'}
+                    />
+                    <Badge
+                      label={example.graph.weighted ? 'Valué' : 'Non valué'}
+                      tone={example.graph.weighted ? 'cyan' : 'neutral'}
+                    />
+                    <Badge
+                      label={`${example.graph.vertices.length} sommets · ${example.graph.edges.length} arêtes`}
+                      tone="neutral"
+                    />
+                  </View>
+                </Card>
+              </TouchableOpacity>
+            ))}
+          </View>
         }
         renderItem={({ item }) => (
           <TouchableOpacity activeOpacity={0.82} onPress={() => handleOpen(item)}>

@@ -16,7 +16,6 @@ import { useSQLiteContext } from 'expo-sqlite';
 import useTheme from '../theme/useTheme';
 import { setThemeMode } from '../db/settingsRepository';
 import { clearDraft } from '../db/graphRepository';
-import { clearHistory } from '../db/historyRepository';
 import {
   Badge,
   Button,
@@ -56,24 +55,6 @@ export default function SettingsScreen() {
     );
   }
 
-  function handleClearHistory() {
-    Alert.alert(
-      'Vider l’historique',
-      'Supprimer tout l’historique local des calculs ? Vos graphes sauvegardés sont conservés.',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Vider',
-          style: 'destructive',
-          onPress: async () => {
-            await clearHistory(db);
-            Alert.alert('Historique vidé', 'L’historique local a été supprimé.');
-          },
-        },
-      ]
-    );
-  }
-
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.bg }]}
@@ -103,26 +84,15 @@ export default function SettingsScreen() {
       <SectionHeader title="Stockage local (SQLite)" />
       <Card>
         <Text style={[typography.body, { color: colors.textSecondary, marginBottom: 12 }]}>
-          Tous vos graphes et calculs sont stockés uniquement sur cet appareil.
+          Tous vos graphes sauvegardés sont stockés uniquement sur cet appareil.
         </Text>
-        <View style={styles.actionRow}>
-          <Button
-            label="Effacer brouillon"
-            icon="document-outline"
-            variant="outline"
-            size="sm"
-            onPress={handleClearDraft}
-            style={{ flex: 1 }}
-          />
-          <Button
-            label="Vider l'historique"
-            icon="trash-outline"
-            variant="danger"
-            size="sm"
-            onPress={handleClearHistory}
-            style={{ flex: 1 }}
-          />
-        </View>
+        <Button
+          label="Effacer le brouillon"
+          icon="document-outline"
+          variant="outline"
+          size="md"
+          onPress={handleClearDraft}
+        />
       </Card>
 
       {/* About */}
@@ -146,10 +116,6 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, paddingBottom: 40 },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
   aboutRow: {
     flexDirection: 'row',
     alignItems: 'center',

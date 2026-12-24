@@ -5,7 +5,6 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,12 +12,10 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
 
 import { bellmanFord } from '../algorithms/bellmanFord';
 import { dijkstra } from '../algorithms/dijkstra';
-import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
 import useShortestPathStore from '../store/shortestPathStore';
 import useTheme from '../theme/useTheme';
@@ -221,9 +218,7 @@ function StepCalculations({ step }) {
 }
 
 export default function ShortestPathScreen() {
-  const db = useSQLiteContext();
   const graph = useGraphStore((state) => state.graph);
-  const graphId = useGraphStore((state) => state.savedId);
   const algorithm = useShortestPathStore((state) => state.algorithm);
   const storedSource = useShortestPathStore((state) => state.source);
   const storedDestination = useShortestPathStore((state) => state.destination);
@@ -273,22 +268,6 @@ export default function ShortestPathScreen() {
     setEndpoints(source, destination);
     const calculation = algorithmRunner(graph, source, destination);
     setResult(calculation);
-
-    if (!calculation.ok) return;
-
-    saveHistory(db, {
-      graphId,
-      graph,
-      type: algorithm,
-      params: { source, destination },
-      result: calculation,
-      trace: calculation.trace,
-    }).catch((saveError) => {
-      Alert.alert(
-        'Historique indisponible',
-        `Le calcul est disponible, mais son enregistrement a échoué : ${saveError.message}`
-      );
-    });
   }
 
   function togglePlayback() {

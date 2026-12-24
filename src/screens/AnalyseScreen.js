@@ -3,20 +3,17 @@
  * Graph properties & 0/1 adjacency + weight matrices — Modern Precision Lab styled.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
 
 import { analyzeGraph, findPath } from '../algorithms/properties';
-import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
 import useTheme from '../theme/useTheme';
 import { MONO_FONT } from '../theme/tokens';
@@ -167,9 +164,7 @@ function MatrixGrid({ vertices, matrix, highlightNonZero = true, isWeight = fals
 }
 
 export default function AnalyseScreen() {
-  const db = useSQLiteContext();
   const graph = useGraphStore((state) => state.graph);
-  const savedId = useGraphStore((state) => state.savedId);
   const { colors, radius, typography } = useTheme();
 
   const [pathStart, setPathStart] = useState('');
@@ -179,33 +174,6 @@ export default function AnalyseScreen() {
     () => findPath(graph, pathStart.trim(), pathEnd.trim()),
     [graph, pathEnd, pathStart]
   );
-
-  useEffect(() => {
-    let active = true;
-
-    async function persistAnalysis() {
-      try {
-        await saveHistory(db, {
-          graphId: savedId,
-          graph,
-          type: 'analyze',
-          result,
-        });
-      } catch (error) {
-        if (active) {
-          Alert.alert(
-            'Historique indisponible',
-            `L'analyse est disponible, mais son enregistrement a échoué : ${error.message}`
-          );
-        }
-      }
-    }
-
-    persistAnalysis();
-    return () => {
-      active = false;
-    };
-  }, [db, graph, result, savedId]);
 
   const eulerianLabel =
     result.eulerian.type === 'eulerian'

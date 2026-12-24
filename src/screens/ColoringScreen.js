@@ -6,18 +6,15 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { useSQLiteContext } from 'expo-sqlite';
 
 import GraphCanvas from '../components/GraphCanvas';
 import { colorGraph, scheduleExams } from '../algorithms/coloring';
-import { saveHistory } from '../db/historyRepository';
 import useGraphStore from '../store/graphStore';
 import useTheme from '../theme/useTheme';
 import { GRAPH_COLOR_PALETTE, MONO_FONT } from '../theme/tokens';
@@ -128,9 +125,7 @@ function ResultCard({ result }) {
 }
 
 export default function ColoringScreen() {
-  const db = useSQLiteContext();
   const graph = useGraphStore((state) => state.graph);
-  const graphId = useGraphStore((state) => state.savedId);
   const { colors, radius, typography } = useTheme();
 
   const canvasRef = useRef(null);
@@ -154,27 +149,11 @@ export default function ColoringScreen() {
     }
   }, [coloringResult]);
 
-  function persistResult(type, result) {
-    saveHistory(db, {
-      graphId,
-      graph: result.graph || graph,
-      type,
-      result,
-    }).catch((saveError) => {
-      Alert.alert(
-        'Historique indisponible',
-        `Le résultat est disponible, mais son enregistrement a échoué : ${saveError.message}`
-      );
-    });
-  }
-
   function runColoring() {
     setError('');
     const result = colorGraph(graph);
     setColoringResult(result);
-    if (result.ok) {
-      persistResult('coloring', result);
-    } else {
+    if (!result.ok) {
       setError(result.error.message);
     }
   }
@@ -203,9 +182,7 @@ export default function ColoringScreen() {
 
     const result = scheduleExams(exams, parseConflicts());
     setScheduleResult(result);
-    if (result.ok) {
-      persistResult('coloring', result);
-    } else {
+    if (!result.ok) {
       setError(result.errors.join('\n'));
     }
   }

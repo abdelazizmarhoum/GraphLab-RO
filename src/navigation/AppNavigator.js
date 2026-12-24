@@ -5,7 +5,6 @@
  * Structure :
  *   MainTabs
  *     ├─ GraphesStack → MesGraphes → Éditeur → Analyse | PlusCourtChemin | Coloration
- *     ├─ Historique
  *     └─ Paramètres
  */
 
@@ -24,7 +23,6 @@ import useTheme from '../theme/useTheme';
 
 import MyGraphsScreen     from '../screens/MyGraphsScreen';
 import EditorScreen       from '../screens/EditorScreen';
-import HistoryScreen      from '../screens/HistoryScreen';
 import SettingsScreen     from '../screens/SettingsScreen';
 import AnalyseScreen      from '../screens/AnalyseScreen';
 import ShortestPathScreen from '../screens/ShortestPathScreen';
@@ -89,7 +87,6 @@ function GraphesNavigator() {
 
 const TAB_ICONS = {
   Graphes:    { active: 'git-network', inactive: 'git-network-outline' },
-  Historique: { active: 'time',        inactive: 'time-outline' },
   Paramètres: { active: 'settings',    inactive: 'settings-outline' },
 };
 
@@ -136,11 +133,6 @@ function MainTabNavigator() {
       })}
     >
       <MainTab.Screen name="Graphes" component={GraphesNavigator} />
-      <MainTab.Screen
-        name="Historique"
-        component={HistoryScreen}
-        options={{ headerShown: true, title: 'Historique', ...headerOptions }}
-      />
       <MainTab.Screen
         name="Paramètres"
         component={SettingsScreen}

@@ -3,10 +3,9 @@
  * Création et migration des tables SQLite locales (application 100% locale).
  *
  * Tables :
- *   saved_graphs        — graphes personnels sauvegardés
- *   computation_history — historique local des calculs
- *   graph_drafts        — sauvegarde automatique de l'éditeur
- *   app_settings        — préférences locales (thème, langue)
+ *   saved_graphs — graphes personnels sauvegardés
+ *   graph_drafts — sauvegarde automatique de l'éditeur
+ *   app_settings — préférences locales (thème, langue)
  */
 
 import * as SQLite from 'expo-sqlite';
@@ -25,8 +24,9 @@ export async function initDatabase() {
 }
 
 export async function runMigrations(db) {
-  // Nettoyage de l'ancienne table session (plus d'authentification)
+  // Nettoyage des anciennes tables inutilisées
   await db.execAsync(`DROP TABLE IF EXISTS session;`);
+  await db.execAsync(`DROP TABLE IF EXISTS computation_history;`);
 
   // ── saved_graphs ─────────────────────────────────────────────────────────
   await db.execAsync(`
@@ -40,26 +40,6 @@ export async function runMigrations(db) {
       created_at    TEXT NOT NULL,
       updated_at    TEXT NOT NULL
     );
-  `);
-
-  // ── computation_history ───────────────────────────────────────────────────
-  // type : 'analyze' | 'dijkstra' | 'bellman_ford' | 'coloring' | 'matrix'
-  await db.execAsync(`
-    CREATE TABLE IF NOT EXISTS computation_history (
-      id                  TEXT PRIMARY KEY,
-      graph_id            TEXT,
-      graph_snapshot_json TEXT NOT NULL,
-      type                TEXT NOT NULL,
-      params_json         TEXT,
-      result_json         TEXT NOT NULL,
-      trace_json          TEXT,
-      created_at          TEXT NOT NULL
-    );
-  `);
-
-  await db.execAsync(`
-    CREATE INDEX IF NOT EXISTS idx_computation_history_created
-    ON computation_history (created_at DESC);
   `);
 
   // ── graph_drafts ──────────────────────────────────────────────────────────
