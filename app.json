@@ -23,7 +23,14 @@
     "plugins": [
       "expo-sqlite",
       "expo-status-bar",
-      "expo-sharing"
-    ]
+      "expo-sharing",
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "32bede21-3a3e-497a-9f3b-70507c59048c"
+      }
+    },
+    "owner": "marhoum"
   }
 }
