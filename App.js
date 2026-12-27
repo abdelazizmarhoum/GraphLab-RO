@@ -11,6 +11,7 @@
 import React from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SQLiteProvider } from 'expo-sqlite';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import AppNavigator from './src/navigation/AppNavigator';
 import { runMigrations } from './src/db/migrations';
@@ -30,16 +31,18 @@ function AppShell() {
 
 export default function App() {
   return (
-    <SQLiteProvider
-      databaseName="graphlab.db"
-      onInit={async (db) => {
-        await runMigrations(db);
-        const savedTheme = await getThemeMode(db);
-        useThemeStore.getState().setMode(savedTheme);
-      }}
-      useSuspense={false}
-    >
-      <AppShell />
-    </SQLiteProvider>
+    <SafeAreaProvider>
+      <SQLiteProvider
+        databaseName="graphlab.db"
+        onInit={async (db) => {
+          await runMigrations(db);
+          const savedTheme = await getThemeMode(db);
+          useThemeStore.getState().setMode(savedTheme);
+        }}
+        useSuspense={false}
+      >
+        <AppShell />
+      </SQLiteProvider>
+    </SafeAreaProvider>
   );
 }
