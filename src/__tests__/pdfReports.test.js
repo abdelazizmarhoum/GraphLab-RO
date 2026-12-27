@@ -1,14 +1,8 @@
 import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
 import { buildReportHtml, exportPdfReport, renderGraphSvg } from '../utils/pdfReports';
 
 jest.mock('expo-print', () => ({
-  printToFileAsync: jest.fn(async () => ({ uri: 'file:///tmp/report.pdf' })),
-}));
-
-jest.mock('expo-sharing', () => ({
-  isAvailableAsync: jest.fn(async () => true),
-  shareAsync: jest.fn(async () => {}),
+  printAsync: jest.fn(async () => {}),
 }));
 
 const DIRECTED_WEIGHTED = {
@@ -69,17 +63,15 @@ describe('pdfReports', () => {
     expect(html).toContain('Poids total minimal :</b> 6');
   });
 
-  test('exportPdfReport appelle expo-print et expo-sharing', async () => {
-    const uri = await exportPdfReport({
+  test('exportPdfReport appelle expo-print printAsync avec le HTML généré', async () => {
+    const ok = await exportPdfReport({
       graph: DIRECTED_WEIGHTED,
       graphName: 'Export Test',
       type: 'analyze',
     });
-    expect(uri).toBe('file:///tmp/report.pdf');
-    expect(Print.printToFileAsync).toHaveBeenCalled();
-    expect(Sharing.shareAsync).toHaveBeenCalledWith(
-      'file:///tmp/report.pdf',
-      expect.objectContaining({ mimeType: 'application/pdf' })
+    expect(ok).toBe(true);
+    expect(Print.printAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ html: expect.stringContaining('Export Test') })
     );
   });
 });

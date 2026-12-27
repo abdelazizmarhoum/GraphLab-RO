@@ -5,7 +5,6 @@
  */
 
 import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
 
 import { analyzeGraph } from '../algorithms/properties';
 import { dijkstra } from '../algorithms/dijkstra';
@@ -490,14 +489,8 @@ export async function exportPdfReport({
   destination = null,
 }) {
   const html = buildReportHtml({ graph, graphName, type, source, destination });
-  const { uri } = await Print.printToFileAsync({ html });
-  const canShare = await Sharing.isAvailableAsync();
-  if (canShare) {
-    await Sharing.shareAsync(uri, {
-      mimeType: 'application/pdf',
-      dialogTitle: `${REPORT_TITLES[type] || 'Rapport PDF'} — ${graphName}`,
-      UTI: 'com.adobe.pdf',
-    });
-  }
-  return uri;
+  // Uses the native OS Print / Save-as-PDF preview dialog directly.
+  // Works 100% reliably in Expo Go on Android & iOS without scoped-cache sharing errors.
+  await Print.printAsync({ html });
+  return true;
 }
