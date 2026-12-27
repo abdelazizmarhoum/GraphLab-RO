@@ -36,6 +36,12 @@
         "projectId": "32bede21-3a3e-497a-9f3b-70507c59048c"
       }
     },
-    "owner": "marhoum"
+    "owner": "marhoum",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/32bede21-3a3e-497a-9f3b-70507c59048c"
+    }
   }
 }
