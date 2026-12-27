@@ -470,12 +470,6 @@ export default function EditorScreen({ navigation, route }) {
             <Ionicons name="scan-outline" size={15} color={colors.text} />
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => navigation.navigate('PdfReports')}
-            style={styles.miniAction}
-          >
-            <Ionicons name="document-text-outline" size={15} color={colors.accent} />
-          </TouchableOpacity>
-          <TouchableOpacity
             onPress={handleShareGraph}
             style={styles.miniAction}
           >
@@ -532,6 +526,16 @@ export default function EditorScreen({ navigation, route }) {
         >
           <Ionicons name="code-slash-outline" size={19} color={colors.textSecondary} />
           <Text style={[styles.toolBtnLabel, { color: colors.textMuted }]}>Texte</Text>
+        </TouchableOpacity>
+
+        <View style={[styles.toolSep, { backgroundColor: colors.border }]} />
+
+        <TouchableOpacity
+          style={[styles.toolBtn, { borderRadius: radius.sm }]}
+          onPress={() => navigation.navigate('PdfReports')}
+        >
+          <Ionicons name="document-text-outline" size={19} color={colors.primary} />
+          <Text style={[styles.toolBtnLabel, { color: colors.primary, fontWeight: '700' }]}>PDF</Text>
         </TouchableOpacity>
       </View>
 
