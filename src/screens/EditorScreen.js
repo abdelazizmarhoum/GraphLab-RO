@@ -412,6 +412,7 @@ export default function EditorScreen({ navigation, route }) {
       <View style={styles.canvas}>
         <GraphCanvas
           ref={canvasRef}
+          showControls={false}
           onCanvasTap={handleCanvasTap}
           onVertexTap={handleVertexTap}
           onEdgeTap={handleEdgeTap}
@@ -729,9 +730,10 @@ export default function EditorScreen({ navigation, route }) {
             </Text>
             <View style={{ gap: 8 }}>
               {[
-                { key: 'cose',         label: 'Automatique (Force)', icon: 'sparkles-outline' },
+                { key: 'smart',        label: 'Intelligent (Auto)',  icon: 'sparkles-outline' },
                 { key: 'circle',       label: 'Cercle',              icon: 'ellipse-outline' },
                 { key: 'grid',         label: 'Grille',              icon: 'grid-outline' },
+                { key: 'cose',         label: 'Force (Équilibré)',   icon: 'magnet-outline' },
                 { key: 'breadthfirst', label: 'Hiérarchique (DAG)',  icon: 'git-network-outline' },
               ].map((l) => (
                 <Button

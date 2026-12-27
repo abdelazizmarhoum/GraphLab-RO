@@ -1,27 +1,37 @@
 /**
  * components/GraphCanvas.js
- * Interactive Whiteboard graph canvas powered by Cytoscape.js in a WebView.
+ * Interactive Whiteboard graph canvas powered by offline-bundled Cytoscape.js.
  *
- * Features:
- *   - Light & Dark dot-grid whiteboard background synced with app theme
- *   - Crisp Indigo/Cyan node & edge styling with pill weight badges
- *   - Curated 8-color palette for graph coloring & glowing shortest-path highlight
- *   - Queues initial graph until WebView is ready
+ * Smart Layout Engine:
+ *   - Directed graphs (≥2 vertices, ≥1 edge) → Layered left-to-right textbook layout
+ *   - Undirected graphs (≤10 vertices)       → Crisp evenly-spaced Circle layout
+ *   - Larger graphs (>10 vertices)           → Tuned high-repulsion deterministic Cose
+ *   - Preserves existing node positions while editing the same graph
+ *   - Built-in 1-tap Layout cycler & Fit button (hideable via showControls={false})
  */
 
 import React, {
   useRef,
   useEffect,
+  useState,
   forwardRef,
   useImperativeHandle,
 } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { Ionicons } from '@expo/vector-icons';
 import useTheme from '../theme/useTheme';
-import { GRAPH_COLOR_PALETTE } from '../theme/tokens';
+import { GRAPH_COLOR_PALETTE, MONO_FONT } from '../theme/tokens';
 import { CYTOSCAPE_JS } from '../assets/cytoscapeBundle';
 
 const PALETTE_JSON = JSON.stringify(GRAPH_COLOR_PALETTE);
+
+const LAYOUT_CYCLE = [
+  { key: 'smart',  label: 'Auto' },
+  { key: 'circle', label: 'Cercle' },
+  { key: 'grid',   label: 'Grille' },
+  { key: 'cose',   label: 'Force' },
+];
 
 const CYTOSCAPE_HTML = `<!DOCTYPE html>
 <html>
@@ -66,7 +76,151 @@ function applyTheme(dark) {
   }
 }
 
+// Compute clean left-to-right layered positions for directed graphs
+function computeLayeredPositions(graphData) {
+  var vertices = graphData.vertices || [];
+  var edges = graphData.edges || [];
+  var inDeg = {};
+  var adj = {};
+  vertices.forEach(function(v) { inDeg[v] = 0; adj[v] = []; });
+  edges.forEach(function(e) {
+    if (e.from !== e.to && adj[e.from] && inDeg[e.to] !== undefined) {
+      adj[e.from].push(e.to);
+      inDeg[e.to] += 1;
+    }
+  });
+
+  var roots = vertices.filter(function(v) { return inDeg[v] === 0; });
+  if (roots.length === 0 && vertices.length > 0) roots = [vertices[0]];
+
+  var level = {};
+  var queue = [];
+  roots.forEach(function(r) {
+    level[r] = 0;
+    queue.push(r);
+  });
+
+  while (queue.length > 0) {
+    var curr = queue.shift();
+    var nextLvl = level[curr] + 1;
+    (adj[curr] || []).forEach(function(n) {
+      if (level[n] === undefined) {
+        level[n] = nextLvl;
+        queue.push(n);
+      }
+    });
+  }
+
+  var maxLvl = 0;
+  Object.keys(level).forEach(function(k) {
+    if (level[k] > maxLvl) maxLvl = level[k];
+  });
+  vertices.forEach(function(v) {
+    if (level[v] === undefined) {
+      maxLvl += 1;
+      level[v] = maxLvl;
+    }
+  });
+
+  // Group vertices by level
+  var groups = {};
+  vertices.forEach(function(v) {
+    var l = level[v];
+    if (!groups[l]) groups[l] = [];
+    groups[l].push(v);
+  });
+
+  var positions = {};
+  var colGap = 155;
+  var rowGap = 115;
+  Object.keys(groups).forEach(function(lKey) {
+    var l = Number(lKey);
+    var list = groups[lKey];
+    var totalH = (list.length - 1) * rowGap;
+    list.forEach(function(v, idx) {
+      positions[v] = {
+        x: l * colGap,
+        y: idx * rowGap - totalH / 2,
+      };
+    });
+  });
+
+  return positions;
+}
+
+function getLayoutConfig(graphData, mode) {
+  var vertices = graphData.vertices || [];
+  var edges = graphData.edges || [];
+
+  if (mode === 'circle') {
+    return { name: 'circle', animate: false, padding: 48, avoidOverlap: true, spacingFactor: 1.25 };
+  }
+  if (mode === 'grid') {
+    return { name: 'grid', animate: false, padding: 48, avoidOverlap: true, spacingFactor: 1.25 };
+  }
+  if (mode === 'breadthfirst') {
+    return { name: 'breadthfirst', directed: Boolean(graphData.directed), animate: false, padding: 48, spacingFactor: 1.35 };
+  }
+  if (mode === 'cose') {
+    return {
+      name: 'cose',
+      animate: false,
+      randomize: false,
+      nodeRepulsion: 12000,
+      idealEdgeLength: 115,
+      nodeOverlap: 26,
+      padding: 48,
+    };
+  }
+
+  // Smart automatic selection
+  if (edges.length === 0) {
+    return { name: 'circle', animate: false, padding: 48, avoidOverlap: true, spacingFactor: 1.2 };
+  }
+  if (graphData.directed && vertices.length >= 2) {
+    var pos = computeLayeredPositions(graphData);
+    return {
+      name: 'preset',
+      positions: function(node) { return pos[node.id()] || { x: 0, y: 0 }; },
+      fit: true,
+      padding: 48,
+    };
+  }
+  if (vertices.length <= 10) {
+    return { name: 'circle', animate: false, padding: 48, avoidOverlap: true, spacingFactor: 1.25 };
+  }
+  return {
+    name: 'cose',
+    animate: false,
+    randomize: false,
+    nodeRepulsion: 12000,
+    idealEdgeLength: 115,
+    nodeOverlap: 26,
+    padding: 48,
+  };
+}
+
 function initCy(graphData) {
+  // Capture existing node positions if editing the same graph
+  var prevPositions = {};
+  var prevCount = 0;
+  var overlapCount = 0;
+  if (cy) {
+    cy.nodes().forEach(function(n) {
+      prevPositions[n.id()] = { x: n.position('x'), y: n.position('y') };
+      prevCount += 1;
+    });
+    (graphData.vertices || []).forEach(function(v) {
+      if (prevPositions[v]) overlapCount += 1;
+    });
+  }
+
+  var preservePositions =
+    prevCount > 0 &&
+    (graphData.vertices || []).length > 0 &&
+    overlapCount === (graphData.vertices || []).length &&
+    overlapCount === prevCount;
+
   lastGraph = graphData;
   var elements = buildElements(graphData);
 
@@ -74,19 +228,29 @@ function initCy(graphData) {
     cy.destroy();
   }
 
-  var layoutName = (graphData.edges && graphData.edges.length > 0) ? 'cose' : 'circle';
+  var layoutCfg = preservePositions
+    ? {
+        name: 'preset',
+        positions: function(node) { return prevPositions[node.id()] || { x: 0, y: 0 }; },
+        fit: false,
+      }
+    : getLayoutConfig(graphData, 'smart');
 
   cy = cytoscape({
     container: document.getElementById('cy'),
     elements: elements,
     style: buildStyle(graphData.directed, isDark),
-    layout: { name: layoutName, animate: false, padding: 44 },
+    layout: layoutCfg,
     userZoomingEnabled: true,
     userPanningEnabled: true,
     boxSelectionEnabled: false,
-    minZoom: 0.3,
+    minZoom: 0.35,
     maxZoom: 4,
   });
+
+  if (!preservePositions) {
+    cy.fit(undefined, 42);
+  }
 
   attachHandlers();
   postToRN('READY', {});
@@ -163,6 +327,8 @@ function buildStyle(directed, dark) {
         'target-arrow-shape': directed ? 'triangle' : 'none',
         'arrow-scale': 1.1,
         'curve-style': 'bezier',
+        'control-point-step-size': 48,
+        'edge-distances': 'node-position',
         'label': 'data(label)',
         'font-family': 'Menlo, Consolas, monospace',
         'font-size': '11px',
@@ -440,17 +606,17 @@ function handleMessage(msg) {
         if (cy) {
           cy.edges().remove();
           cy.nodes().removeClass('highlighted flow-source flow-sink');
-          var p = data.payload || {};
-          if (p.source) cy.getElementById(p.source).addClass('flow-source');
-          if (p.sink)   cy.getElementById(p.sink).addClass('flow-sink');
+          var fp = data.payload || {};
+          if (fp.source) cy.getElementById(fp.source).addClass('flow-source');
+          if (fp.sink)   cy.getElementById(fp.sink).addClass('flow-sink');
 
           var pathMap = {};
-          (p.path || []).forEach(function(arc) {
+          (fp.path || []).forEach(function(arc) {
             pathMap[arc.edgeIndex + ':' + arc.type] = arc;
           });
 
-          if (p.viewMode === 'residual') {
-            (p.residualArcs || []).forEach(function(arc, idx) {
+          if (fp.viewMode === 'residual') {
+            (fp.residualArcs || []).forEach(function(arc, idx) {
               var isOnPath = Boolean(pathMap[arc.edgeIndex + ':' + arc.type]);
               var cls = arc.type === 'backward'
                 ? (isOnPath ? 'flow-path-bwd' : 'residual-bwd')
@@ -466,7 +632,7 @@ function handleMessage(msg) {
               });
             });
           } else {
-            (p.edges || []).forEach(function(e, idx) {
+            (fp.edges || []).forEach(function(e, idx) {
               var onFwd = Boolean(pathMap[e.edgeIndex + ':forward']);
               var onBwd = Boolean(pathMap[e.edgeIndex + ':backward']);
               var cls = onBwd
@@ -515,15 +681,18 @@ function handleMessage(msg) {
         }
         break;
       case 'RESET_LAYOUT':
-        if (cy) {
-          var layoutName = (data.payload && data.payload.name) || 'cose';
-          var opts = { name: layoutName, animate: true, padding: 44 };
-          if (layoutName === 'breadthfirst') opts.directed = Boolean(lastGraph && lastGraph.directed);
-          cy.layout(opts).run();
+        if (cy && lastGraph) {
+          var mode = (data.payload && data.payload.name) || 'smart';
+          var cfg = getLayoutConfig(lastGraph, mode);
+          cfg.animate = true;
+          cfg.animationDuration = 280;
+          var layout = cy.layout(cfg);
+          layout.on('layoutstop', function() { cy && cy.fit(undefined, 42); });
+          layout.run();
         }
         break;
       case 'FIT_VIEW':
-        cy && cy.fit(undefined, 36);
+        cy && cy.fit(undefined, 42);
         break;
       case 'SYNC_SHORTEST_PATH':
         if (cy) {
@@ -563,13 +732,14 @@ function postToRN(type, payload) {
 </html>`;
 
 const GraphCanvas = forwardRef(function GraphCanvas(
-  { onVertexTap, onEdgeTap, onCanvasTap, onEdgeRequest, style },
+  { onVertexTap, onEdgeTap, onCanvasTap, onEdgeRequest, style, showControls = true },
   ref
 ) {
-  const { isDark, colors } = useTheme();
+  const { isDark, colors, radius } = useTheme();
   const webViewRef = useRef(null);
   const loadedRef = useRef(false);
   const pendingGraphRef = useRef(null);
+  const [layoutIdx, setLayoutIdx] = useState(0);
 
   function send(type, payload) {
     webViewRef.current?.injectJavaScript(
@@ -618,7 +788,7 @@ const GraphCanvas = forwardRef(function GraphCanvas(
     clearHighlight() {
       send('CLEAR_HIGHLIGHT', {});
     },
-    resetLayout(name = 'cose') {
+    resetLayout(name = 'smart') {
       send('RESET_LAYOUT', { name });
     },
     fit() {
@@ -637,6 +807,12 @@ const GraphCanvas = forwardRef(function GraphCanvas(
     }
   }
 
+  function handleCycleLayout() {
+    const nextIdx = (layoutIdx + 1) % LAYOUT_CYCLE.length;
+    setLayoutIdx(nextIdx);
+    send('RESET_LAYOUT', { name: LAYOUT_CYCLE[nextIdx].key });
+  }
+
   function handleMessage(event) {
     try {
       const { type, payload } = JSON.parse(event.nativeEvent.data);
@@ -650,25 +826,91 @@ const GraphCanvas = forwardRef(function GraphCanvas(
   }
 
   return (
-    <WebView
-      ref={webViewRef}
-      source={{ html: CYTOSCAPE_HTML }}
-      style={[styles.webview, { backgroundColor: colors.canvasBg }, style]}
-      originWhitelist={['*']}
-      onLoadEnd={handleLoadEnd}
-      onMessage={handleMessage}
-      javaScriptEnabled
-      domStorageEnabled
-      scrollEnabled={false}
-      overScrollMode="never"
-      showsHorizontalScrollIndicator={false}
-      showsVerticalScrollIndicator={false}
-    />
+    <View style={[styles.wrap, { backgroundColor: colors.canvasBg }, style]}>
+      <WebView
+        ref={webViewRef}
+        source={{ html: CYTOSCAPE_HTML }}
+        style={[styles.webview, { backgroundColor: colors.canvasBg }]}
+        originWhitelist={['*']}
+        onLoadEnd={handleLoadEnd}
+        onMessage={handleMessage}
+        javaScriptEnabled
+        domStorageEnabled
+        scrollEnabled={false}
+        overScrollMode="never"
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
+      />
+
+      {showControls ? (
+        <View
+          style={[
+            styles.controlsPill,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: radius.pill,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            onPress={handleCycleLayout}
+            activeOpacity={0.75}
+            style={styles.ctrlItem}
+          >
+            <Ionicons name="grid-outline" size={13} color={colors.primary} />
+            <Text style={[styles.ctrlText, { color: colors.textSecondary }]}>
+              {LAYOUT_CYCLE[layoutIdx].label}
+            </Text>
+          </TouchableOpacity>
+          <View style={[styles.ctrlSep, { backgroundColor: colors.border }]} />
+          <TouchableOpacity
+            onPress={() => send('FIT_VIEW', {})}
+            activeOpacity={0.75}
+            style={styles.ctrlIconOnly}
+          >
+            <Ionicons name="scan-outline" size={14} color={colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      ) : null}
+    </View>
   );
 });
 
 export default GraphCanvas;
 
 const styles = StyleSheet.create({
+  wrap: { flex: 1, position: 'relative' },
   webview: { flex: 1 },
+  controlsPill: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    opacity: 0.94,
+  },
+  ctrlItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
+  ctrlText: {
+    fontSize: 10,
+    fontWeight: '700',
+    fontFamily: MONO_FONT,
+  },
+  ctrlSep: {
+    width: 1,
+    height: 14,
+  },
+  ctrlIconOnly: {
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+  },
 });
