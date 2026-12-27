@@ -1,17 +1,37 @@
 /**
  * store/graphStore.js
- * État global du graphe courant (Zustand).
- *
- * Utilisé par l'éditeur, les écrans d'analyse, de plus court chemin
- * et de coloration.
+ * État global du graphe courant (Zustand) avec historique Undo / Redo.
  */
 
 import { create } from 'zustand';
-import { createGraph, addVertex, removeVertex, addEdge, removeEdge } from '../graph/model';
+import {
+  createGraph,
+  addVertex,
+  removeVertex,
+  addEdge,
+  removeEdge,
+  updateEdgeWeight,
+} from '../graph/model';
 
-const useGraphStore = create((set, get) => ({
+const MAX_HISTORY = 30;
+
+function pushHistory(state, nextGraph) {
+  const past = [...state.past, state.graph].slice(-MAX_HISTORY);
+  return {
+    graph: nextGraph,
+    past,
+    future: [],
+    isDirty: true,
+  };
+}
+
+const useGraphStore = create((set) => ({
   /** Graphe actuellement affiché/édité */
   graph: createGraph(false, false),
+
+  /** Piles Undo / Redo */
+  past: [],
+  future: [],
 
   /** true si des modifications non sauvegardées existent */
   isDirty: false,
@@ -24,62 +44,88 @@ const useGraphStore = create((set, get) => ({
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
-  /**
-   * Charge un graphe existant (depuis SQLite ou la galerie).
-   * @param {GraphModel} graph
-   * @param {string} name
-   * @param {string|null} savedId
-   */
   loadGraph(graph, name = 'Graphe', savedId = null) {
-    set({ graph, graphName: name, savedId, isDirty: false });
+    set({
+      graph,
+      graphName: name,
+      savedId,
+      isDirty: false,
+      past: [],
+      future: [],
+    });
   },
 
-  /** Réinitialise vers un graphe vide. */
   newGraph(directed = false, weighted = false) {
     set({
       graph: createGraph(directed, weighted),
       graphName: 'Nouveau graphe',
       savedId: null,
       isDirty: false,
+      past: [],
+      future: [],
     });
   },
 
-  /** Bascule orienté / non orienté. */
   setDirected(directed) {
-    set((s) => ({ graph: { ...s.graph, directed }, isDirty: true }));
+    set((s) => pushHistory(s, { ...s.graph, directed }));
   },
 
-  /** Bascule valué / non valué. */
   setWeighted(weighted) {
-    set((s) => ({ graph: { ...s.graph, weighted }, isDirty: true }));
+    set((s) => pushHistory(s, { ...s.graph, weighted }));
   },
 
-  /** Ajoute un sommet. */
   addVertex(id) {
-    set((s) => ({ graph: addVertex(s.graph, id), isDirty: true }));
+    set((s) => pushHistory(s, addVertex(s.graph, id)));
   },
 
-  /** Supprime un sommet et ses arêtes incidentes. */
   removeVertex(id) {
-    set((s) => ({ graph: removeVertex(s.graph, id), isDirty: true }));
+    set((s) => pushHistory(s, removeVertex(s.graph, id)));
   },
 
-  /** Ajoute une arête / un arc. */
   addEdge(from, to, weight = null) {
-    set((s) => ({ graph: addEdge(s.graph, from, to, weight), isDirty: true }));
+    set((s) => pushHistory(s, addEdge(s.graph, from, to, weight)));
   },
 
-  /** Supprime une arête / un arc (première occurrence). */
   removeEdge(from, to) {
-    set((s) => ({ graph: removeEdge(s.graph, from, to), isDirty: true }));
+    set((s) => pushHistory(s, removeEdge(s.graph, from, to)));
   },
 
-  /** Met à jour le nom du graphe. */
+  updateEdgeWeight(from, to, weight) {
+    set((s) => pushHistory(s, updateEdgeWeight(s.graph, from, to, weight)));
+  },
+
+  undo() {
+    set((s) => {
+      if (s.past.length === 0) return s;
+      const previous = s.past[s.past.length - 1];
+      const past = s.past.slice(0, -1);
+      return {
+        graph: previous,
+        past,
+        future: [s.graph, ...s.future].slice(0, MAX_HISTORY),
+        isDirty: true,
+      };
+    });
+  },
+
+  redo() {
+    set((s) => {
+      if (s.future.length === 0) return s;
+      const next = s.future[0];
+      const future = s.future.slice(1);
+      return {
+        graph: next,
+        past: [...s.past, s.graph].slice(-MAX_HISTORY),
+        future,
+        isDirty: true,
+      };
+    });
+  },
+
   setGraphName(name) {
     set({ graphName: name, isDirty: true });
   },
 
-  /** Marque le graphe comme sauvegardé. */
   markSaved(savedId) {
     set({ savedId, isDirty: false });
   },

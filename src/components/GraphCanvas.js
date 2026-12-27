@@ -19,6 +19,7 @@ import { StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import useTheme from '../theme/useTheme';
 import { GRAPH_COLOR_PALETTE } from '../theme/tokens';
+import { CYTOSCAPE_JS } from '../assets/cytoscapeBundle';
 
 const PALETTE_JSON = JSON.stringify(GRAPH_COLOR_PALETTE);
 
@@ -47,7 +48,7 @@ const CYTOSCAPE_HTML = `<!DOCTYPE html>
 <body>
 <div id="cy"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.29.2/cytoscape.min.js"></script>
+<script>${CYTOSCAPE_JS}</script>
 
 <script>
 var cy = null;
@@ -323,7 +324,11 @@ function attachHandlers() {
       postToRN('EDGE_TAP', { from: src, to: tgt, action: 'deleted' });
       return;
     }
-    postToRN('EDGE_TAP', { from: edge.data('source'), to: edge.data('target') });
+    postToRN('EDGE_TAP', {
+      from: edge.data('source'),
+      to: edge.data('target'),
+      weight: edge.data('weight'),
+    });
   });
 
   cy.on('tap', function(evt) {
@@ -510,7 +515,33 @@ function handleMessage(msg) {
         }
         break;
       case 'RESET_LAYOUT':
-        cy && cy.layout({ name: 'cose', animate: true, padding: 44 }).run();
+        if (cy) {
+          var layoutName = (data.payload && data.payload.name) || 'cose';
+          var opts = { name: layoutName, animate: true, padding: 44 };
+          if (layoutName === 'breadthfirst') opts.directed = Boolean(lastGraph && lastGraph.directed);
+          cy.layout(opts).run();
+        }
+        break;
+      case 'FIT_VIEW':
+        cy && cy.fit(undefined, 36);
+        break;
+      case 'SYNC_SHORTEST_PATH':
+        if (cy) {
+          cy.elements().removeClass('highlighted flow-source flow-sink');
+          var sp = data.payload || {};
+          (sp.fixed || []).forEach(function(id) {
+            cy.getElementById(id).addClass('highlighted');
+          });
+          if (sp.source) cy.getElementById(sp.source).addClass('flow-source');
+          if (sp.destination) cy.getElementById(sp.destination).addClass('flow-sink');
+          var optPath = sp.path || [];
+          for (var j = 0; j < optPath.length - 1; j++) {
+            cy.edges('[source = "' + optPath[j] + '"][target = "' + optPath[j+1] + '"]').addClass('highlighted');
+            if (lastGraph && !lastGraph.directed) {
+              cy.edges('[source = "' + optPath[j+1] + '"][target = "' + optPath[j] + '"]').addClass('highlighted');
+            }
+          }
+        }
         break;
     }
   } catch(e) {
@@ -587,8 +618,14 @@ const GraphCanvas = forwardRef(function GraphCanvas(
     clearHighlight() {
       send('CLEAR_HIGHLIGHT', {});
     },
-    resetLayout() {
-      send('RESET_LAYOUT', {});
+    resetLayout(name = 'cose') {
+      send('RESET_LAYOUT', { name });
+    },
+    fit() {
+      send('FIT_VIEW', {});
+    },
+    syncShortestPath(payload) {
+      send('SYNC_SHORTEST_PATH', payload);
     },
   }));
 

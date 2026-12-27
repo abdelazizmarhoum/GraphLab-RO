@@ -8,7 +8,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +21,7 @@ import {
   Card,
   SectionHeader,
 } from '../components/ui/Primitives';
+import VertexPicker from '../components/ui/VertexPicker';
 
 function StatTile({ label, value, accent }) {
   const { colors, radius } = useTheme();
@@ -377,42 +377,22 @@ export default function AnalyseScreen() {
         <Text style={[styles.pathLabel, { color: colors.textSecondary }]}>
           Trouver une chaîne / un chemin
         </Text>
-        <View style={styles.pathInputs}>
-          <TextInput
-            style={[
-              styles.pathInput,
-              {
-                backgroundColor: colors.surfaceSubtle,
-                borderColor: colors.border,
-                color: colors.text,
-                borderRadius: radius.sm,
-              },
-            ]}
-            value={pathStart}
-            onChangeText={setPathStart}
-            placeholder="Départ"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="characters"
-          />
-          <Ionicons name="arrow-forward" size={16} color={colors.textMuted} />
-          <TextInput
-            style={[
-              styles.pathInput,
-              {
-                backgroundColor: colors.surfaceSubtle,
-                borderColor: colors.border,
-                color: colors.text,
-                borderRadius: radius.sm,
-              },
-            ]}
-            value={pathEnd}
-            onChangeText={setPathEnd}
-            placeholder="Arrivée"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="characters"
-          />
-        </View>
-        {(pathStart || pathEnd) ? (
+        <VertexPicker
+          label="Départ"
+          vertices={graph.vertices}
+          selected={pathStart}
+          onSelect={setPathStart}
+          style={{ marginTop: 4 }}
+        />
+        <VertexPicker
+          label="Arrivée"
+          vertices={graph.vertices}
+          selected={pathEnd}
+          onSelect={setPathEnd}
+          tone="success"
+          style={{ marginTop: 8 }}
+        />
+        {(pathStart && pathEnd) ? (
           <View
             style={[
               styles.pathResultBox,
@@ -436,6 +416,61 @@ export default function AnalyseScreen() {
           </View>
         ) : null}
       </Card>
+
+      {/* Directed-only: Topological Sort & Strongly Connected Components */}
+      {graph.directed ? (
+        <>
+          <SectionHeader title="Structure orientée (DAG & CFC)" />
+          <Card>
+            <PropertyRow
+              label="Tri topologique (DAG)"
+              value={result.topological.isDag ? 'DAG' : 'Cyclique'}
+              tone={result.topological.isDag ? 'success' : 'warning'}
+              detail={result.topological.reason}
+              isLast={!result.topological.isDag && result.sccs.length === 0}
+            />
+            {result.topological.isDag && result.topological.order.length > 0 ? (
+              <PathChipsRow
+                label="Ordre topologique"
+                vertices={result.topological.order}
+                isLast={result.sccs.length === 0}
+              />
+            ) : null}
+            {result.sccs.length > 0 ? (
+              <View style={styles.propertyRow}>
+                <View style={styles.propertyTop}>
+                  <Text style={[styles.propertyLabel, { color: colors.text }]}>
+                    Composantes fortement connexes
+                  </Text>
+                  <Badge label={`${result.sccs.length} CFC`} tone="cyan" />
+                </View>
+                <View style={[styles.chipGrid, { marginTop: 8 }]}>
+                  {result.sccs.map((comp, idx) => (
+                    <View
+                      key={idx}
+                      style={[
+                        styles.degreeChip,
+                        {
+                          backgroundColor: colors.accentSoft,
+                          borderColor: colors.accentBorder,
+                          borderRadius: radius.sm,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.degreeVertex, { color: colors.accent }]}>
+                        C{idx + 1}
+                      </Text>
+                      <Text style={[styles.degreeVal, { color: colors.text }]}>
+                        &#123; {comp.join(', ')} &#125;
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+          </Card>
+        </>
+      ) : null}
 
       {/* Neighbors */}
       <SectionHeader title="Listes d'adjacence (voisins)" />

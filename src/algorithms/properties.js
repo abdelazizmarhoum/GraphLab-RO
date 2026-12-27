@@ -397,6 +397,88 @@ export function buildWeightMatrix(graph) {
   return { vertices: [...graph.vertices], matrix };
 }
 
+export function topologicalSort(graph) {
+  if (!graph.directed) {
+    return { supported: false, isDag: false, order: [], reason: 'Réservé aux graphes orientés.' };
+  }
+  const { vertices, edges } = graph;
+  const inDegree = Object.fromEntries(vertices.map((v) => [v, 0]));
+  const adj = Object.fromEntries(vertices.map((v) => [v, []]));
+
+  edges.forEach(({ from, to }) => {
+    if (adj[from] && inDegree[to] !== undefined) {
+      adj[from].push(to);
+      inDegree[to] += 1;
+    }
+  });
+
+  const queue = vertices.filter((v) => inDegree[v] === 0);
+  const order = [];
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    order.push(current);
+    adj[current].forEach((next) => {
+      inDegree[next] -= 1;
+      if (inDegree[next] === 0) queue.push(next);
+    });
+  }
+
+  const isDag = order.length === vertices.length;
+  return {
+    supported: true,
+    isDag,
+    order: isDag ? order : [],
+    reason: isDag
+      ? 'Le graphe orienté est acyclique (DAG) : un ordre topologique existe.'
+      : 'Le graphe contient au moins un circuit : aucun tri topologique n’existe.',
+  };
+}
+
+export function stronglyConnectedComponents(graph) {
+  if (!graph.directed) return [];
+  const { vertices } = graph;
+  let index = 0;
+  const indices = new Map();
+  const lowlink = new Map();
+  const onStack = new Set();
+  const stack = [];
+  const components = [];
+
+  function strongConnect(v) {
+    indices.set(v, index);
+    lowlink.set(v, index);
+    index += 1;
+    stack.push(v);
+    onStack.add(v);
+
+    for (const w of neighborsOf(graph, v, true)) {
+      if (!indices.has(w)) {
+        strongConnect(w);
+        lowlink.set(v, Math.min(lowlink.get(v), lowlink.get(w)));
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v), indices.get(w)));
+      }
+    }
+
+    if (lowlink.get(v) === indices.get(v)) {
+      const comp = [];
+      let w;
+      do {
+        w = stack.pop();
+        onStack.delete(w);
+        comp.push(w);
+      } while (w !== v);
+      components.push(comp.reverse());
+    }
+  }
+
+  for (const v of vertices) {
+    if (!indices.has(v)) strongConnect(v);
+  }
+  return components;
+}
+
 export function analyzeGraph(graph) {
   const degrees = calculateDegrees(graph);
   const cycle = findCycle(graph);
@@ -407,6 +489,8 @@ export function analyzeGraph(graph) {
   const simple = isSimpleGraph(graph);
   const connected = isConnectedGraph(graph);
   const complete = isCompleteGraph(graph);
+  const topological = topologicalSort(graph);
+  const sccs = stronglyConnectedComponents(graph);
 
   return {
     order: graph.vertices.length,
@@ -421,6 +505,8 @@ export function analyzeGraph(graph) {
     hasCycle: cycle.length > 0,
     eulerian,
     hamiltonian,
+    topological,
+    sccs,
     neighbors: Object.fromEntries(
       graph.vertices.map((vertex) => [vertex, neighborsOf(graph, vertex)])
     ),

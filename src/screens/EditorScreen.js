@@ -12,6 +12,7 @@ import {
   StyleSheet,
   Modal,
   Alert,
+  Share,
   Switch,
   KeyboardAvoidingView,
   Platform,
@@ -26,6 +27,7 @@ import useTheme from '../theme/useTheme';
 import { MONO_FONT } from '../theme/tokens';
 import { validateGraph } from '../graph/validate';
 import { parseEdgeList } from '../graph/parser';
+import { graphToEdgeList } from '../utils/exporters';
 import {
   createGraph as dbCreateGraph,
   updateGraph as dbUpdateGraph,
@@ -59,6 +61,11 @@ export default function EditorScreen({ navigation, route }) {
   const storeRemV = useGraphStore((s) => s.removeVertex);
   const storeAddE = useGraphStore((s) => s.addEdge);
   const storeRemE = useGraphStore((s) => s.removeEdge);
+  const storeUpdE = useGraphStore((s) => s.updateEdgeWeight);
+  const storeUndo = useGraphStore((s) => s.undo);
+  const storeRedo = useGraphStore((s) => s.redo);
+  const canUndo   = useGraphStore((s) => s.past.length > 0);
+  const canRedo   = useGraphStore((s) => s.future.length > 0);
   const storeName = useGraphStore((s) => s.setGraphName);
   const storeDir  = useGraphStore((s) => s.setDirected);
   const storeWgt  = useGraphStore((s) => s.setWeighted);
@@ -84,10 +91,12 @@ export default function EditorScreen({ navigation, route }) {
 
   const [showEdgeModal, setShowEdgeModal] = useState(false);
   const [pendingEdge, setPendingEdge]     = useState(null);
+  const [editingEdge, setEditingEdge]     = useState(false);
   const [edgeWeight, setEdgeWeight]       = useState('');
 
-  const [showNameModal, setShowNameModal] = useState(false);
-  const [nameInput, setNameInput]         = useState('');
+  const [showNameModal, setShowNameModal]     = useState(false);
+  const [nameInput, setNameInput]             = useState('');
+  const [showLayoutModal, setShowLayoutModal] = useState(false);
 
   // Auto-save draft every 5s when dirty
   const scheduleAutoSave = useCallback(() => {
@@ -181,12 +190,22 @@ export default function EditorScreen({ navigation, route }) {
     if (action === 'deleted') storeRemV(id);
   }
 
-  function handleEdgeTap({ from, to, action }) {
-    if (action === 'deleted') storeRemE(from, to);
+  function handleEdgeTap({ from, to, weight, action }) {
+    if (action === 'deleted') {
+      storeRemE(from, to);
+      return;
+    }
+    if (mode === MODES.VIEW && graph.weighted) {
+      setPendingEdge({ from, to });
+      setEditingEdge(true);
+      setEdgeWeight(weight !== null && weight !== undefined ? String(weight) : '');
+      setShowEdgeModal(true);
+    }
   }
 
   function handleEdgeRequest({ from, to }) {
     setPendingEdge({ from, to });
+    setEditingEdge(false);
     setEdgeWeight('');
     if (graph.weighted) {
       setShowEdgeModal(true);
@@ -223,7 +242,29 @@ export default function EditorScreen({ navigation, route }) {
       Alert.alert('Poids invalide', 'Entrez un nombre (peut être négatif pour Bellman-Ford).');
       return;
     }
-    confirmAddEdge(pendingEdge.from, pendingEdge.to, w);
+    if (editingEdge) {
+      storeUpdE(pendingEdge.from, pendingEdge.to, w);
+      setShowEdgeModal(false);
+      setPendingEdge(null);
+      setEditingEdge(false);
+      setEdgeWeight('');
+    } else {
+      confirmAddEdge(pendingEdge.from, pendingEdge.to, w);
+    }
+  }
+
+  async function handleShareGraph() {
+    try {
+      const content = `# ${graphName}\n${graphToEdgeList(graph)}`;
+      await Share.share({ message: content, title: graphName });
+    } catch {
+      // ignore cancelled share
+    }
+  }
+
+  function openRenameModal() {
+    setNameInput(graphName === 'Nouveau graphe' ? '' : graphName);
+    setShowNameModal(true);
   }
 
   function handleTextImport() {
@@ -377,9 +418,10 @@ export default function EditorScreen({ navigation, route }) {
           onEdgeRequest={handleEdgeRequest}
         />
 
-        {/* Compact Graph Counter Pill */}
-        <View
-          pointerEvents="none"
+        {/* Compact Graph Counter Pill (tap to rename) */}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={openRenameModal}
           style={[
             styles.canvasPill,
             {
@@ -389,9 +431,49 @@ export default function EditorScreen({ navigation, route }) {
             },
           ]}
         >
+          <Ionicons name="pencil-outline" size={11} color={colors.primary} />
           <Text style={[styles.canvasPillText, { color: colors.textSecondary }]}>
             {graphName} · |V|={graph.vertices.length} · |E|={graph.edges.length}
           </Text>
+        </TouchableOpacity>
+
+        {/* Quick Undo / Redo / Fit / Share floating pill */}
+        <View
+          style={[
+            styles.canvasActionsPill,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: radius.pill,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            onPress={storeUndo}
+            disabled={!canUndo}
+            style={[styles.miniAction, !canUndo && { opacity: 0.3 }]}
+          >
+            <Ionicons name="arrow-undo-outline" size={15} color={colors.text} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={storeRedo}
+            disabled={!canRedo}
+            style={[styles.miniAction, !canRedo && { opacity: 0.3 }]}
+          >
+            <Ionicons name="arrow-redo-outline" size={15} color={colors.text} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => canvasRef.current?.fit()}
+            style={styles.miniAction}
+          >
+            <Ionicons name="scan-outline" size={15} color={colors.text} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={handleShareGraph}
+            style={styles.miniAction}
+          >
+            <Ionicons name="share-outline" size={15} color={colors.primary} />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -446,9 +528,9 @@ export default function EditorScreen({ navigation, route }) {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.toolBtn, { borderRadius: radius.sm }]}
-          onPress={() => canvasRef.current?.resetLayout()}
+          onPress={() => setShowLayoutModal(true)}
         >
-          <Ionicons name="refresh-outline" size={19} color={colors.textSecondary} />
+          <Ionicons name="grid-outline" size={19} color={colors.textSecondary} />
           <Text style={[styles.toolBtnLabel, { color: colors.textMuted }]}>Layout</Text>
         </TouchableOpacity>
       </View>
@@ -536,7 +618,9 @@ export default function EditorScreen({ navigation, route }) {
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <Text style={[typography.h2, { color: colors.text }]}>Poids de l&apos;arête</Text>
+            <Text style={[typography.h2, { color: colors.text }]}>
+              {editingEdge ? 'Modifier le poids' : "Poids de l'arête"}
+            </Text>
             <Text style={[typography.caption, { color: colors.textSecondary, marginTop: 4 }]}>
               {pendingEdge?.from} {graph.directed ? '→' : '—'} {pendingEdge?.to}
             </Text>
@@ -620,6 +704,47 @@ export default function EditorScreen({ navigation, route }) {
                 style={{ flex: 1 }}
               />
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal: Layout Picker */}
+      <Modal visible={showLayoutModal} transparent animationType="fade">
+        <View style={[styles.overlay, { backgroundColor: colors.backdrop }]}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[typography.h2, { color: colors.text, marginBottom: 12 }]}>
+              Disposition du graphe
+            </Text>
+            <View style={{ gap: 8 }}>
+              {[
+                { key: 'cose',         label: 'Automatique (Force)', icon: 'sparkles-outline' },
+                { key: 'circle',       label: 'Cercle',              icon: 'ellipse-outline' },
+                { key: 'grid',         label: 'Grille',              icon: 'grid-outline' },
+                { key: 'breadthfirst', label: 'Hiérarchique (DAG)',  icon: 'git-network-outline' },
+              ].map((l) => (
+                <Button
+                  key={l.key}
+                  label={l.label}
+                  icon={l.icon}
+                  variant="secondary"
+                  onPress={() => {
+                    canvasRef.current?.resetLayout(l.key);
+                    setShowLayoutModal(false);
+                  }}
+                />
+              ))}
+            </View>
+            <Button
+              label="Fermer"
+              variant="ghost"
+              onPress={() => setShowLayoutModal(false)}
+              style={{ marginTop: 10 }}
+            />
           </View>
         </View>
       </Modal>
@@ -727,11 +852,28 @@ const styles = StyleSheet.create({
   canvasPill: {
     position: 'absolute',
     top: 10,
-    left: 12,
+    left: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    opacity: 0.92,
+    opacity: 0.94,
+  },
+  canvasActionsPill: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    opacity: 0.94,
+  },
+  miniAction: {
+    padding: 5,
   },
   canvasPillText: {
     fontSize: 11,

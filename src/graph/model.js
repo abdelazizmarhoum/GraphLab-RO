@@ -96,6 +96,25 @@ export function removeEdge(graph, from, to) {
 }
 
 /**
+ * Met à jour le poids d'une arête (première occurrence correspondant à from+to,
+ * ou to+from si le graphe n'est pas orienté).
+ * @param {GraphModel} graph
+ * @param {string} from
+ * @param {string} to
+ * @param {number|null} weight
+ * @returns {GraphModel}
+ */
+export function updateEdgeWeight(graph, from, to, weight) {
+  const idx = graph.edges.findIndex(
+    (e) => (e.from === from && e.to === to) || (!graph.directed && e.from === to && e.to === from)
+  );
+  if (idx === -1) return graph;
+  const edges = [...graph.edges];
+  edges[idx] = { ...edges[idx], weight: graph.weighted ? (weight ?? null) : null };
+  return { ...graph, edges };
+}
+
+/**
  * Sérialise un graphe en chaîne JSON (pour SQLite / API).
  * @param {GraphModel} graph
  * @returns {string}

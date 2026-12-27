@@ -10,6 +10,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -18,32 +19,49 @@ import {
 
 import GraphCanvas from '../components/GraphCanvas';
 import { kruskal } from '../algorithms/kruskal';
+import { prim } from '../algorithms/prim';
 import useGraphStore from '../store/graphStore';
 import useTheme from '../theme/useTheme';
 import { MONO_FONT } from '../theme/tokens';
+import { formatMstReport } from '../utils/exporters';
 import {
   Badge,
   Banner,
   Button,
   Card,
   SectionHeader,
+  SegmentedControl,
 } from '../components/ui/Primitives';
+import VertexPicker from '../components/ui/VertexPicker';
 
 export default function KruskalScreen() {
   const graph = useGraphStore((state) => state.graph);
+  const graphName = useGraphStore((state) => state.graphName);
   const { colors, radius, typography } = useTheme();
   const canvasRef = useRef(null);
 
-  const result = useMemo(() => kruskal(graph), [graph]);
+  const [mstAlgo, setMstAlgo] = useState('kruskal'); // 'kruskal' | 'prim'
+  const [primStart, setPrimStart] = useState('');
+  const effectiveStart = primStart && graph.vertices.includes(primStart)
+    ? primStart
+    : (graph.vertices[0] || '');
+
+  const result = useMemo(
+    () => (mstAlgo === 'prim' ? prim(graph, effectiveStart) : kruskal(graph)),
+    [graph, mstAlgo, effectiveStart]
+  );
   const totalSteps = result.ok ? result.trace.length : 0;
 
   // stepIndex: 0 = Init (vertices only, 0 edges), 1..totalSteps = after evaluating trace[stepIndex - 1]
+  const [prevKey, setPrevKey] = useState(`${mstAlgo}-${effectiveStart}`);
   const [prevGraph, setPrevGraph] = useState(graph);
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
 
-  if (prevGraph !== graph) {
+  const currentKey = `${mstAlgo}-${effectiveStart}`;
+  if (prevGraph !== graph || prevKey !== currentKey) {
     setPrevGraph(graph);
+    setPrevKey(currentKey);
     setStepIndex(0);
     setIsPlaying(false);
   }
@@ -147,7 +165,9 @@ export default function KruskalScreen() {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.headerRow}>
-        <Text style={[typography.h1, { color: colors.text }]}>Kruskal (ACM)</Text>
+        <Text style={[typography.h1, { color: colors.text }]}>
+          {mstAlgo === 'prim' ? 'Prim (ACM)' : 'Kruskal (ACM)'}
+        </Text>
         <Badge
           label={
             result.ok
@@ -158,8 +178,30 @@ export default function KruskalScreen() {
         />
       </View>
       <Text style={[typography.body, { color: colors.textSecondary, marginTop: 4 }]}>
-        Construisez l’arbre couvrant minimal arête par arête, du plus petit poids au plus grand.
+        {mstAlgo === 'prim'
+          ? 'Fait croître l’arbre depuis un sommet de départ en choisissant l’arête frontière la plus légère.'
+          : 'Construisez l’arbre couvrant minimal arête par arête, du plus petit poids au plus grand.'}
       </Text>
+
+      <Card style={{ marginTop: 12 }}>
+        <SegmentedControl
+          value={mstAlgo}
+          onChange={setMstAlgo}
+          options={[
+            { value: 'kruskal', label: 'Kruskal (Arêtes)', icon: 'swap-vertical-outline' },
+            { value: 'prim',    label: 'Prim (Sommets)',   icon: 'git-merge-outline' },
+          ]}
+        />
+        {mstAlgo === 'prim' && graph.vertices.length > 0 ? (
+          <VertexPicker
+            label="Sommet de départ (Prim)"
+            vertices={graph.vertices}
+            selected={effectiveStart}
+            onSelect={setPrimStart}
+            style={{ marginTop: 12 }}
+          />
+        ) : null}
+      </Card>
 
       {!result.ok ? (
         <Banner
@@ -419,6 +461,14 @@ export default function KruskalScreen() {
                     </Text>
                   </View>
                 ) : null}
+                <Button
+                  label="Partager le rapport"
+                  icon="share-outline"
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => Share.share({ message: formatMstReport(result, graphName) })}
+                  style={{ marginTop: 12 }}
+                />
               </Card>
             </>
           ) : null}

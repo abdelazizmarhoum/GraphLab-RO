@@ -6,9 +6,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ScrollView,
+  Share,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -19,6 +19,7 @@ import { fordFulkerson } from '../algorithms/fordFulkerson';
 import useGraphStore from '../store/graphStore';
 import useTheme from '../theme/useTheme';
 import { MONO_FONT } from '../theme/tokens';
+import { formatFlowReport } from '../utils/exporters';
 import {
   Badge,
   Banner,
@@ -28,9 +29,11 @@ import {
   SectionHeader,
   SegmentedControl,
 } from '../components/ui/Primitives';
+import VertexPicker from '../components/ui/VertexPicker';
 
 export default function FordFulkersonScreen() {
   const graph = useGraphStore((state) => state.graph);
+  const graphName = useGraphStore((state) => state.graphName);
   const { colors, radius, typography } = useTheme();
   const canvasRef = useRef(null);
 
@@ -176,54 +179,21 @@ export default function FordFulkersonScreen() {
           ]}
         />
 
-        <View style={styles.endpointRow}>
-          <View style={styles.endpointField}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Source (s)</Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderColor: colors.border,
-                  color: colors.text,
-                  borderRadius: radius.sm,
-                },
-              ]}
-              value={sourceInput}
-              onChangeText={setSourceInput}
-              placeholder={graph.vertices[0] || 's'}
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
-          <Ionicons
-            name="arrow-forward"
-            size={18}
-            color={colors.textMuted}
-            style={{ marginTop: 22 }}
-          />
-          <View style={styles.endpointField}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Puits (t)</Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderColor: colors.border,
-                  color: colors.text,
-                  borderRadius: radius.sm,
-                },
-              ]}
-              value={sinkInput}
-              onChangeText={setSinkInput}
-              placeholder={graph.vertices[graph.vertices.length - 1] || 't'}
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
-        </View>
+        <VertexPicker
+          label="Source (s)"
+          vertices={graph.vertices}
+          selected={source}
+          onSelect={setSourceInput}
+          style={{ marginTop: 14 }}
+        />
+        <VertexPicker
+          label="Puits (t)"
+          vertices={graph.vertices}
+          selected={sink}
+          onSelect={setSinkInput}
+          tone="success"
+          style={{ marginTop: 10 }}
+        />
 
         <Button
           label="Calculer le flot maximal"
@@ -614,6 +584,15 @@ export default function FordFulkersonScreen() {
                         : '0'}
                     </Text>
                   </View>
+
+                  <Button
+                    label="Partager le rapport"
+                    icon="share-outline"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => Share.share({ message: formatFlowReport(result, graphName) })}
+                    style={{ marginTop: 12 }}
+                  />
                 </View>
               </Card>
             </>

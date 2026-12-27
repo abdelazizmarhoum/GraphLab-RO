@@ -9,21 +9,24 @@
  *   - Structured Relaxation Cards with "Mises à jour" / "Tous les arcs" filter for Bellman-Ford
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   SafeAreaView,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import GraphCanvas from '../components/GraphCanvas';
 import { bellmanFord } from '../algorithms/bellmanFord';
 import { dijkstra } from '../algorithms/dijkstra';
+import { floydWarshall, reconstructFloydPath } from '../algorithms/floydWarshall';
+import { formatShortestPathReport } from '../utils/exporters';
 import useGraphStore from '../store/graphStore';
 import useShortestPathStore from '../store/shortestPathStore';
 import useTheme from '../theme/useTheme';
@@ -37,6 +40,7 @@ import {
   SectionHeader,
   SegmentedControl,
 } from '../components/ui/Primitives';
+import VertexPicker from '../components/ui/VertexPicker';
 
 function shortStepLabel(traceStep) {
   if (traceStep.phase === 'negative-cycle-detection') return 'Vérif.';
@@ -413,6 +417,7 @@ function StepCalculations({ step, algorithm, filterMode, onFilterChange, negativ
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function ShortestPathScreen() {
   const graph = useGraphStore((state) => state.graph);
+  const graphName = useGraphStore((state) => state.graphName);
   const algorithm = useShortestPathStore((state) => state.algorithm);
   const storedSource = useShortestPathStore((state) => state.source);
   const storedDestination = useShortestPathStore((state) => state.destination);
@@ -431,10 +436,15 @@ export default function ShortestPathScreen() {
   const reset = useShortestPathStore((state) => state.reset);
 
   const { colors, radius, typography } = useTheme();
+  const canvasRef = useRef(null);
   const [sourceInput, setSourceInput] = useState(storedSource);
   const [destinationInput, setDestinationInput] = useState(storedDestination);
   const [bfFilter, setBfFilter] = useState('updated');         // 'updated' | 'all'
   const [fullScreenTable, setFullScreenTable] = useState(false);
+  const [showCanvas, setShowCanvas] = useState(false);
+  const [floydResult, setFloydResult] = useState(null);
+  const [floydStep, setFloydStep] = useState(0);
+  const [floydPair, setFloydPair] = useState(null);
 
   const source = sourceInput.trim() || graph.vertices[0] || '';
   const destination =
@@ -444,6 +454,22 @@ export default function ShortestPathScreen() {
     () => (algorithm === 'dijkstra' ? dijkstra : bellmanFord),
     [algorithm]
   );
+
+  // Sync collapsible live canvas when shown
+  useEffect(() => {
+    if (!showCanvas || !result?.ok) return undefined;
+    canvasRef.current?.setGraph(graph);
+    const isFinalStep = stepIndex >= Math.max(trace.length - 1, 0);
+    const timer = setTimeout(() => {
+      canvasRef.current?.syncShortestPath({
+        source: result.source,
+        destination: result.destination,
+        fixed: currentStep?.fixedVertices || [],
+        path: isFinalStep ? (result.path || []) : [],
+      });
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [showCanvas, graph, result, currentStep, stepIndex, trace.length]);
 
   useEffect(() => {
     if (isPlaying && trace.length > 0 && stepIndex < trace.length - 1) {
@@ -461,6 +487,13 @@ export default function ShortestPathScreen() {
   }, [isPlaying, stepIndex, trace.length]);
 
   function runAlgorithm() {
+    if (algorithm === 'floyd_warshall') {
+      const fw = floydWarshall(graph);
+      setFloydResult(fw);
+      setFloydStep(0);
+      setFloydPair(null);
+      return;
+    }
     setEndpoints(source, destination);
     const calculation = algorithmRunner(graph, source, destination);
     setResult(calculation);
@@ -496,66 +529,164 @@ export default function ShortestPathScreen() {
           value={algorithm}
           onChange={setAlgorithm}
           options={[
-            { value: 'dijkstra',     label: 'Dijkstra',     icon: 'flash-outline' },
-            { value: 'bellman_ford', label: 'Bellman-Ford', icon: 'git-branch-outline' },
+            { value: 'dijkstra',       label: 'Dijkstra',     icon: 'flash-outline' },
+            { value: 'bellman_ford',   label: 'Bellman-Ford', icon: 'git-branch-outline' },
+            { value: 'floyd_warshall', label: 'Floyd',        icon: 'grid-outline' },
           ]}
         />
 
-        <View style={styles.endpointRow}>
-          <View style={styles.endpointField}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Source</Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderColor: colors.border,
-                  color: colors.text,
-                  borderRadius: radius.sm,
-                },
-              ]}
-              value={sourceInput}
-              onChangeText={setSourceInput}
-              placeholder={graph.vertices[0] || 'E'}
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="characters"
+        {algorithm !== 'floyd_warshall' ? (
+          <>
+            <VertexPicker
+              label="Source"
+              vertices={graph.vertices}
+              selected={source}
+              onSelect={setSourceInput}
+              style={{ marginTop: 14 }}
             />
-          </View>
-          <Ionicons
-            name="arrow-forward"
-            size={18}
-            color={colors.textMuted}
-            style={{ marginTop: 22 }}
-          />
-          <View style={styles.endpointField}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Destination</Text>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderColor: colors.border,
-                  color: colors.text,
-                  borderRadius: radius.sm,
-                },
-              ]}
-              value={destinationInput}
-              onChangeText={setDestinationInput}
-              placeholder={graph.vertices[graph.vertices.length - 1] || 'S'}
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="characters"
+            <VertexPicker
+              label="Destination"
+              vertices={graph.vertices}
+              selected={destination}
+              onSelect={setDestinationInput}
+              tone="success"
+              style={{ marginTop: 10 }}
             />
-          </View>
-        </View>
+          </>
+        ) : null}
 
         <Button
-          label="Exécuter le calcul"
+          label={algorithm === 'floyd_warshall' ? 'Calculer toutes les paires' : 'Exécuter le calcul'}
           icon="play-outline"
           size="lg"
           onPress={runAlgorithm}
           style={{ marginTop: 14 }}
         />
       </Card>
+
+      {/* Floyd-Warshall View */}
+      {algorithm === 'floyd_warshall' && floydResult ? (
+        !floydResult.ok ? (
+          <Banner
+            tone="danger"
+            title="Calcul impossible"
+            message={floydResult.error?.message}
+            style={{ marginTop: 12 }}
+          />
+        ) : (
+          <>
+            <SectionHeader
+              title="Matrices Floyd–Warshall"
+              right={
+                <Badge
+                  label={floydResult.trace[floydStep]?.label || 'D(0)'}
+                  tone="indigo"
+                />
+              }
+            />
+            <Card>
+              {floydResult.hasNegativeCycle ? (
+                <Banner
+                  tone="danger"
+                  title="Circuit négatif détecté"
+                  message={`Diagonale négative sur : ${floydResult.negativeCycleVertices.join(', ')}.`}
+                  style={{ marginBottom: 10 }}
+                />
+              ) : null}
+              <Text style={[typography.caption, { color: colors.textMuted, marginBottom: 8 }]}>
+                Touchez une cellule pour reconstruire le plus court chemin entre deux sommets.
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator>
+                <View style={[styles.tableWrap, { borderColor: colors.border, borderRadius: radius.sm }]}>
+                  <View style={styles.tableRow}>
+                    <Text style={[styles.tableCell, styles.tableHeader, { width: 46, backgroundColor: colors.surfaceSubtle, borderColor: colors.border, color: colors.textMuted }]}>
+                      #
+                    </Text>
+                    {floydResult.vertices.map((v) => (
+                      <Text key={v} style={[styles.tableCell, styles.tableHeader, { width: 52, backgroundColor: colors.surfaceSubtle, borderColor: colors.border, color: colors.primary }]}>
+                        {v}
+                      </Text>
+                    ))}
+                  </View>
+                  {(floydResult.trace[floydStep]?.matrix || []).map((row, rIdx) => (
+                    <View key={floydResult.vertices[rIdx]} style={styles.tableRow}>
+                      <Text style={[styles.tableCell, styles.tableHeader, { width: 46, backgroundColor: colors.surfaceSubtle, borderColor: colors.border, color: colors.primary }]}>
+                        {floydResult.vertices[rIdx]}
+                      </Text>
+                      {row.map((val, cIdx) => {
+                        const updated = floydResult.trace[floydStep]?.updatedCells?.includes(`${rIdx}-${cIdx}`);
+                        return (
+                          <TouchableOpacity
+                            key={`${rIdx}-${cIdx}`}
+                            onPress={() => setFloydPair({
+                              from: floydResult.vertices[rIdx],
+                              to: floydResult.vertices[cIdx],
+                              cost: floydResult.matrix[rIdx][cIdx],
+                              path: reconstructFloydPath(
+                                floydResult.next,
+                                floydResult.vertices,
+                                floydResult.vertices[rIdx],
+                                floydResult.vertices[cIdx]
+                              ),
+                            })}
+                          >
+                            <Text
+                              style={[
+                                styles.tableCell,
+                                {
+                                  width: 52,
+                                  borderColor: colors.border,
+                                  backgroundColor: updated ? colors.accentSoft : colors.surface,
+                                  color: val === null ? colors.textMuted : updated ? colors.accent : colors.text,
+                                  fontWeight: updated ? '800' : '500',
+                                },
+                              ]}
+                            >
+                              {val === null ? '∞' : val}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>
+
+              <View style={styles.stepPills}>
+                {floydResult.trace.map((st, idx) => (
+                  <TouchableOpacity
+                    key={st.step}
+                    style={[
+                      styles.stepPill,
+                      {
+                        backgroundColor: idx === floydStep ? colors.primary : colors.surfaceSubtle,
+                        borderColor: idx === floydStep ? colors.primary : colors.border,
+                        borderRadius: radius.xs,
+                      },
+                    ]}
+                    onPress={() => setFloydStep(idx)}
+                  >
+                    <Text style={[styles.stepPillText, { color: idx === floydStep ? '#fff' : colors.textSecondary }]}>
+                      {st.step === 0 ? 'D(0)' : `k=${st.pivot}`}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {floydPair ? (
+                <View style={[styles.sumBox, { backgroundColor: colors.primarySoft, borderColor: colors.primaryBorder, borderRadius: radius.sm }]}>
+                  <Text style={[styles.sumTitle, { color: colors.primary }]}>
+                    Chemin {floydPair.from} → {floydPair.to} (coût : {floydPair.cost === null ? '∞' : floydPair.cost})
+                  </Text>
+                  <Text style={[styles.sumText, { color: colors.text }]}>
+                    {floydPair.path.length > 0 ? floydPair.path.join(' → ') : 'Aucun chemin accessible.'}
+                  </Text>
+                </View>
+              ) : null}
+            </Card>
+          </>
+        )
+      ) : null}
 
       {error ? (
         <Banner
@@ -634,6 +765,30 @@ export default function ShortestPathScreen() {
                     <Text style={[styles.sumText, { color: colors.text }]}>
                       {result.sum.formula} = {result.sum.values.join(' + ')} = {result.sum.total}
                     </Text>
+                  </View>
+                ) : null}
+
+                <View style={styles.resultActions}>
+                  <Button
+                    label={showCanvas ? 'Masquer graphe' : 'Voir sur le graphe'}
+                    icon={showCanvas ? 'eye-off-outline' : 'eye-outline'}
+                    variant="outline"
+                    size="sm"
+                    onPress={() => setShowCanvas((v) => !v)}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    label="Partager"
+                    icon="share-outline"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => Share.share({ message: formatShortestPathReport(result, graphName) })}
+                  />
+                </View>
+
+                {showCanvas ? (
+                  <View style={[styles.liveCanvasWrap, { borderColor: colors.border, borderRadius: radius.md }]}>
+                    <GraphCanvas ref={canvasRef} />
                   </View>
                 ) : null}
               </>
@@ -871,6 +1026,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     marginTop: 12,
     padding: 10,
+  },
+  resultActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  liveCanvasWrap: {
+    height: 220,
+    marginTop: 12,
+    borderWidth: 1,
+    overflow: 'hidden',
   },
   sumTitle: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
   sumText: { fontSize: 12, fontFamily: MONO_FONT, lineHeight: 18, marginTop: 4 },
