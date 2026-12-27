@@ -20,6 +20,7 @@ import useGraphStore from '../store/graphStore';
 import useTheme from '../theme/useTheme';
 import { MONO_FONT } from '../theme/tokens';
 import { formatFlowReport } from '../utils/exporters';
+import { exportPdfReport } from '../utils/pdfReports';
 import {
   Badge,
   Banner,
@@ -585,14 +586,30 @@ export default function FordFulkersonScreen() {
                     </Text>
                   </View>
 
-                  <Button
-                    label="Partager le rapport"
-                    icon="share-outline"
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => Share.share({ message: formatFlowReport(result, graphName) })}
-                    style={{ marginTop: 12 }}
-                  />
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                    <Button
+                      label="Partager"
+                      icon="share-outline"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => Share.share({ message: formatFlowReport(result, graphName) })}
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      label="PDF"
+                      icon="document-text-outline"
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => exportPdfReport({
+                        graph,
+                        graphName,
+                        type: 'flow',
+                        source: result.source,
+                        destination: result.sink,
+                      })}
+                      style={{ flex: 1 }}
+                    />
+                  </View>
                 </View>
               </Card>
             </>

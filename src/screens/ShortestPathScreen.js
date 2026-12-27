@@ -27,6 +27,7 @@ import { bellmanFord } from '../algorithms/bellmanFord';
 import { dijkstra } from '../algorithms/dijkstra';
 import { floydWarshall, reconstructFloydPath } from '../algorithms/floydWarshall';
 import { formatShortestPathReport } from '../utils/exporters';
+import { exportPdfReport } from '../utils/pdfReports';
 import useGraphStore from '../store/graphStore';
 import useShortestPathStore from '../store/shortestPathStore';
 import useTheme from '../theme/useTheme';
@@ -783,6 +784,19 @@ export default function ShortestPathScreen() {
                     variant="secondary"
                     size="sm"
                     onPress={() => Share.share({ message: formatShortestPathReport(result, graphName) })}
+                  />
+                  <Button
+                    label="PDF"
+                    icon="document-text-outline"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => exportPdfReport({
+                      graph,
+                      graphName,
+                      type: 'shortest_path',
+                      source: result.source,
+                      destination: result.destination,
+                    })}
                   />
                 </View>
 

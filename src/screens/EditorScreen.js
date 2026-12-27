@@ -94,9 +94,8 @@ export default function EditorScreen({ navigation, route }) {
   const [editingEdge, setEditingEdge]     = useState(false);
   const [edgeWeight, setEdgeWeight]       = useState('');
 
-  const [showNameModal, setShowNameModal]     = useState(false);
-  const [nameInput, setNameInput]             = useState('');
-  const [showLayoutModal, setShowLayoutModal] = useState(false);
+  const [showNameModal, setShowNameModal] = useState(false);
+  const [nameInput, setNameInput]         = useState('');
 
   // Auto-save draft every 5s when dirty
   const scheduleAutoSave = useCallback(() => {
@@ -336,6 +335,7 @@ export default function EditorScreen({ navigation, route }) {
 
   function openTextImport() {
     setTextError('');
+    setTextValue(graph.edges.length > 0 ? graphToEdgeList(graph) : '');
     setShowTextInput(true);
   }
 
@@ -470,6 +470,12 @@ export default function EditorScreen({ navigation, route }) {
             <Ionicons name="scan-outline" size={15} color={colors.text} />
           </TouchableOpacity>
           <TouchableOpacity
+            onPress={() => navigation.navigate('PdfReports')}
+            style={styles.miniAction}
+          >
+            <Ionicons name="document-text-outline" size={15} color={colors.accent} />
+          </TouchableOpacity>
+          <TouchableOpacity
             onPress={handleShareGraph}
             style={styles.miniAction}
           >
@@ -526,20 +532,6 @@ export default function EditorScreen({ navigation, route }) {
         >
           <Ionicons name="code-slash-outline" size={19} color={colors.textSecondary} />
           <Text style={[styles.toolBtnLabel, { color: colors.textMuted }]}>Texte</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.toolBtn, { borderRadius: radius.sm }]}
-          onPress={() => navigation.navigate('ScanGraph')}
-        >
-          <Ionicons name="scan-outline" size={19} color={colors.primary} />
-          <Text style={[styles.toolBtnLabel, { color: colors.primary, fontWeight: '700' }]}>Scan</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.toolBtn, { borderRadius: radius.sm }]}
-          onPress={() => setShowLayoutModal(true)}
-        >
-          <Ionicons name="grid-outline" size={19} color={colors.textSecondary} />
-          <Text style={[styles.toolBtnLabel, { color: colors.textMuted }]}>Layout</Text>
         </TouchableOpacity>
       </View>
 
@@ -716,48 +708,6 @@ export default function EditorScreen({ navigation, route }) {
         </View>
       </Modal>
 
-      {/* Modal: Layout Picker */}
-      <Modal visible={showLayoutModal} transparent animationType="fade">
-        <View style={[styles.overlay, { backgroundColor: colors.backdrop }]}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[typography.h2, { color: colors.text, marginBottom: 12 }]}>
-              Disposition du graphe
-            </Text>
-            <View style={{ gap: 8 }}>
-              {[
-                { key: 'smart',        label: 'Intelligent (Auto)',  icon: 'sparkles-outline' },
-                { key: 'circle',       label: 'Cercle',              icon: 'ellipse-outline' },
-                { key: 'grid',         label: 'Grille',              icon: 'grid-outline' },
-                { key: 'cose',         label: 'Force (Équilibré)',   icon: 'magnet-outline' },
-                { key: 'breadthfirst', label: 'Hiérarchique (DAG)',  icon: 'git-network-outline' },
-              ].map((l) => (
-                <Button
-                  key={l.key}
-                  label={l.label}
-                  icon={l.icon}
-                  variant="secondary"
-                  onPress={() => {
-                    canvasRef.current?.resetLayout(l.key);
-                    setShowLayoutModal(false);
-                  }}
-                />
-              ))}
-            </View>
-            <Button
-              label="Fermer"
-              variant="ghost"
-              onPress={() => setShowLayoutModal(false)}
-              style={{ marginTop: 10 }}
-            />
-          </View>
-        </View>
-      </Modal>
-
       {/* Modal: Textual Import */}
       <Modal visible={showTextInput} transparent animationType="slide">
         <KeyboardAvoidingView
@@ -773,7 +723,7 @@ export default function EditorScreen({ navigation, route }) {
             >
               <View style={[styles.modalHandle, { backgroundColor: colors.borderStrong }]} />
               <Text style={[typography.h2, { color: colors.text, marginBottom: 6 }]}>
-                Importer une liste d&apos;arêtes
+                Éditer / Importer la liste d&apos;arêtes
               </Text>
 
               <Text style={[typography.caption, { color: colors.textMuted, marginBottom: 12 }]}>

@@ -24,6 +24,7 @@ import useGraphStore from '../store/graphStore';
 import useTheme from '../theme/useTheme';
 import { MONO_FONT } from '../theme/tokens';
 import { formatMstReport } from '../utils/exporters';
+import { exportPdfReport } from '../utils/pdfReports';
 import {
   Badge,
   Banner,
@@ -461,14 +462,24 @@ export default function KruskalScreen() {
                     </Text>
                   </View>
                 ) : null}
-                <Button
-                  label="Partager le rapport"
-                  icon="share-outline"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => Share.share({ message: formatMstReport(result, graphName) })}
-                  style={{ marginTop: 12 }}
-                />
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                  <Button
+                    label="Partager"
+                    icon="share-outline"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => Share.share({ message: formatMstReport(result, graphName) })}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    label="PDF"
+                    icon="document-text-outline"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => exportPdfReport({ graph, graphName, type: 'mst' })}
+                    style={{ flex: 1 }}
+                  />
+                </View>
               </Card>
             </>
           ) : null}

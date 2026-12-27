@@ -24,6 +24,7 @@ import useTheme from '../theme/useTheme';
 import MyGraphsScreen      from '../screens/MyGraphsScreen';
 import EditorScreen        from '../screens/EditorScreen';
 import ScanGraphScreen     from '../screens/ScanGraphScreen';
+import PdfReportsScreen    from '../screens/PdfReportsScreen';
 import SettingsScreen      from '../screens/SettingsScreen';
 import AnalyseScreen       from '../screens/AnalyseScreen';
 import ShortestPathScreen  from '../screens/ShortestPathScreen';
@@ -73,6 +74,11 @@ function GraphesNavigator() {
         name="ScanGraph"
         component={ScanGraphScreen}
         options={{ title: 'Scanner un graphe' }}
+      />
+      <GraphesStack.Screen
+        name="PdfReports"
+        component={PdfReportsScreen}
+        options={{ title: 'Rapports PDF' }}
       />
       <GraphesStack.Screen
         name="Analyse"
