@@ -205,8 +205,18 @@ export default function MyGraphsScreen({ navigation }) {
               />
             </View>
 
-            {/* Quick Tools Strip: Generator & Examples */}
+            {/* Quick Tools Strip: Scanner, Generator & Examples */}
             <View style={styles.quickTools}>
+              <TouchableOpacity
+                style={[
+                  styles.quickChip,
+                  { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.md },
+                ]}
+                onPress={() => navigation.navigate('ScanGraph')}
+              >
+                <Ionicons name="scan-outline" size={16} color={colors.success} />
+                <Text style={[styles.quickChipText, { color: colors.text }]}>Scanner</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={[
                   styles.quickChip,

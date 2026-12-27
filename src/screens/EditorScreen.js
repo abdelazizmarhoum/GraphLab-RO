@@ -528,6 +528,13 @@ export default function EditorScreen({ navigation, route }) {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.toolBtn, { borderRadius: radius.sm }]}
+          onPress={() => navigation.navigate('ScanGraph')}
+        >
+          <Ionicons name="scan-outline" size={19} color={colors.primary} />
+          <Text style={[styles.toolBtnLabel, { color: colors.primary, fontWeight: '700' }]}>Scan</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.toolBtn, { borderRadius: radius.sm }]}
           onPress={() => setShowLayoutModal(true)}
         >
           <Ionicons name="grid-outline" size={19} color={colors.textSecondary} />

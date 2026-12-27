@@ -1,12 +1,13 @@
 /**
  * screens/SettingsScreen.js
- * Paramètres locaux : Apparence (Système / Clair / Sombre), Stockage local, À propos.
+ * Paramètres locaux : Apparence, Clé API Gemini (BYOK), Stockage local, À propos.
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   Alert,
   Linking,
@@ -17,7 +18,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Ionicons } from '@expo/vector-icons';
 
 import useTheme from '../theme/useTheme';
-import { setThemeMode } from '../db/settingsRepository';
+import {
+  setThemeMode,
+  getGeminiApiKey,
+  setGeminiApiKey,
+  clearGeminiApiKey,
+} from '../db/settingsRepository';
 import { clearDraft } from '../db/graphRepository';
 import {
   Badge,
@@ -31,6 +37,20 @@ export default function SettingsScreen() {
   const db = useSQLiteContext();
   const { colors, mode, setMode, radius, typography } = useTheme();
 
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [hasSavedKey, setHasSavedKey] = useState(false);
+  const [showKey, setShowKey] = useState(false);
+  const [keySavedFlash, setKeySavedFlash] = useState(false);
+
+  useEffect(() => {
+    getGeminiApiKey(db)
+      .then((key) => {
+        setApiKeyInput(key);
+        setHasSavedKey(Boolean(key));
+      })
+      .catch(() => {});
+  }, [db]);
+
   async function handleThemeChange(nextMode) {
     setMode(nextMode);
     try {
@@ -38,6 +58,39 @@ export default function SettingsScreen() {
     } catch {
       // ignore persistence error
     }
+  }
+
+  async function handleSaveApiKey() {
+    const clean = apiKeyInput.trim();
+    if (!clean) {
+      Alert.alert('Clé vide', 'Collez votre clé API Google AI Studio avant d’enregistrer.');
+      return;
+    }
+    await setGeminiApiKey(db, clean);
+    setApiKeyInput(clean);
+    setHasSavedKey(true);
+    setKeySavedFlash(true);
+    setTimeout(() => setKeySavedFlash(false), 2000);
+  }
+
+  function handleClearApiKey() {
+    Alert.alert(
+      'Supprimer la clé API',
+      'Retirer votre clé API Gemini de cet appareil ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: async () => {
+            await clearGeminiApiKey(db);
+            setApiKeyInput('');
+            setHasSavedKey(false);
+            setShowKey(false);
+          },
+        },
+      ]
+    );
   }
 
   function handleClearDraft() {
@@ -62,6 +115,7 @@ export default function SettingsScreen() {
     <ScrollView
       style={[styles.container, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
     >
       {/* Appearance */}
       <SectionHeader title="Apparence" style={{ marginTop: 4 }} />
@@ -81,6 +135,90 @@ export default function SettingsScreen() {
         <Text style={[typography.caption, { color: colors.textMuted, marginTop: 10 }]}>
           Le canvas Cytoscape et tous les tableaux s’adaptent automatiquement au thème choisi.
         </Text>
+      </Card>
+
+      {/* Gemini Vision API Key (BYOK) */}
+      <SectionHeader
+        title="Scan d'image (Gemini AI)"
+        right={
+          <Badge
+            label={hasSavedKey ? 'Configurée' : 'Non configurée'}
+            tone={hasSavedKey ? 'success' : 'neutral'}
+          />
+        }
+      />
+      <Card>
+        <Text style={[typography.body, { color: colors.textSecondary, marginBottom: 10 }]}>
+          Utilisez votre propre clé gratuite Google AI Studio pour convertir des photos ou captures de graphes en texte (A-B:5). Votre clé reste stockée uniquement sur votre téléphone.
+        </Text>
+
+        <View
+          style={[
+            styles.keyInputWrap,
+            {
+              backgroundColor: colors.surfaceSubtle,
+              borderColor: colors.border,
+              borderRadius: radius.md,
+            },
+          ]}
+        >
+          <Ionicons name="key-outline" size={16} color={colors.textMuted} />
+          <TextInput
+            style={[styles.keyInput, { color: colors.text }]}
+            value={apiKeyInput}
+            onChangeText={setApiKeyInput}
+            placeholder="AIzaSy..."
+            placeholderTextColor={colors.textMuted}
+            secureTextEntry={!showKey}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <TouchableOpacity onPress={() => setShowKey((v) => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <Ionicons
+              name={showKey ? 'eye-off-outline' : 'eye-outline'}
+              size={18}
+              color={colors.textMuted}
+            />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.keyActions}>
+          <Button
+            label={keySavedFlash ? 'Enregistrée' : 'Enregistrer'}
+            icon={keySavedFlash ? 'checkmark' : 'save-outline'}
+            size="sm"
+            onPress={handleSaveApiKey}
+            style={{ flex: 1 }}
+          />
+          {hasSavedKey ? (
+            <Button
+              label="Supprimer"
+              icon="trash-outline"
+              variant="danger"
+              size="sm"
+              onPress={handleClearApiKey}
+            />
+          ) : null}
+        </View>
+
+        <TouchableOpacity
+          activeOpacity={0.78}
+          onPress={() => Linking.openURL('https://aistudio.google.com/apikey')}
+          style={[
+            styles.linkRow,
+            {
+              backgroundColor: colors.primarySoft,
+              borderColor: colors.primaryBorder,
+              borderRadius: radius.md,
+            },
+          ]}
+        >
+          <Ionicons name="sparkles-outline" size={16} color={colors.primary} />
+          <Text style={[styles.linkText, { color: colors.primary }]}>
+            Obtenir une clé gratuite (Google AI Studio)
+          </Text>
+          <Ionicons name="open-outline" size={14} color={colors.primary} />
+        </TouchableOpacity>
       </Card>
 
       {/* Local Storage */}
@@ -144,6 +282,37 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, paddingBottom: 40 },
+  keyInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  keyInput: {
+    flex: 1,
+    paddingVertical: 10,
+    fontSize: 13,
+  },
+  keyActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginTop: 10,
+  },
+  linkText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+  },
   aboutRow: {
     flexDirection: 'row',
     alignItems: 'center',

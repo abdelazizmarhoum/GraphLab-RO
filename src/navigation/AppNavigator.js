@@ -21,9 +21,10 @@ import { Ionicons } from '@expo/vector-icons';
 
 import useTheme from '../theme/useTheme';
 
-import MyGraphsScreen     from '../screens/MyGraphsScreen';
-import EditorScreen       from '../screens/EditorScreen';
-import SettingsScreen     from '../screens/SettingsScreen';
+import MyGraphsScreen      from '../screens/MyGraphsScreen';
+import EditorScreen        from '../screens/EditorScreen';
+import ScanGraphScreen     from '../screens/ScanGraphScreen';
+import SettingsScreen      from '../screens/SettingsScreen';
 import AnalyseScreen       from '../screens/AnalyseScreen';
 import ShortestPathScreen  from '../screens/ShortestPathScreen';
 import KruskalScreen       from '../screens/KruskalScreen';
@@ -67,6 +68,11 @@ function GraphesNavigator() {
         name="Éditeur"
         component={EditorScreen}
         options={{ title: 'Éditeur' }}
+      />
+      <GraphesStack.Screen
+        name="ScanGraph"
+        component={ScanGraphScreen}
+        options={{ title: 'Scanner un graphe' }}
       />
       <GraphesStack.Screen
         name="Analyse"

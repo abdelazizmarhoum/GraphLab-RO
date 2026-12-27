@@ -27,3 +27,15 @@ export async function getThemeMode(db) {
 export async function setThemeMode(db, mode) {
   return setSetting(db, 'theme', mode);
 }
+
+export async function getGeminiApiKey(db) {
+  return getSetting(db, 'gemini_api_key', '');
+}
+
+export async function setGeminiApiKey(db, apiKey) {
+  return setSetting(db, 'gemini_api_key', String(apiKey ?? '').trim());
+}
+
+export async function clearGeminiApiKey(db) {
+  await db.runAsync("DELETE FROM app_settings WHERE key = 'gemini_api_key'");
+}
