@@ -28,7 +28,6 @@ import AnalyseScreen       from '../screens/AnalyseScreen';
 import ShortestPathScreen  from '../screens/ShortestPathScreen';
 import KruskalScreen       from '../screens/KruskalScreen';
 import FordFulkersonScreen from '../screens/FordFulkersonScreen';
-import PertScreen          from '../screens/PertScreen';
 import ColoringScreen      from '../screens/ColoringScreen';
 
 const MainTab      = createBottomTabNavigator();
@@ -88,11 +87,6 @@ function GraphesNavigator() {
         name="FordFulkerson"
         component={FordFulkersonScreen}
         options={{ title: 'Flot Maximal' }}
-      />
-      <GraphesStack.Screen
-        name="PertCpm"
-        component={PertScreen}
-        options={{ title: 'PERT / CPM' }}
       />
       <GraphesStack.Screen
         name="Coloration"

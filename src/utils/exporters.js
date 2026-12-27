@@ -91,19 +91,3 @@ export function formatFlowReport(result, graphName = 'Graphe') {
   ];
   return lines.join('\n');
 }
-
-export function formatPertReport(result) {
-  if (!result?.ok) return '';
-  const lines = [
-    '=== PERT / CPM — ORDONNANCEMENT ===',
-    `Durée minimale du projet : ${result.projectDuration}`,
-    `Chemin critique          : ${result.criticalPath.join(' → ')}`,
-    '',
-    'Tâches (Durée | ES / EF | LS / LF | Marge totale) :',
-    ...result.tasks.map(
-      (t) =>
-        `  • ${t.id} (d=${t.duration}) : ES=${t.es}, EF=${t.ef} | LS=${t.ls}, LF=${t.lf} | MT=${t.totalSlack}${t.isCritical ? ' [CRITIQUE]' : ''}`
-    ),
-  ];
-  return lines.join('\n');
-}

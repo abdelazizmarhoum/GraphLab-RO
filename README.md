@@ -1,6 +1,6 @@
 # GraphLab RO
 
-Application mobile **100% locale et hors ligne** (Expo / React Native + SQLite) dédiée à la **Recherche Opérationnelle** : théorie des graphes, plus courts chemins, arbres couvrants minimaux, flot maximal, ordonnancement PERT/CPM et coloration.
+Application mobile **100% locale et hors ligne** (Expo / React Native + SQLite) dédiée à la **Recherche Opérationnelle** : théorie des graphes, plus courts chemins, arbres couvrants minimaux, flot maximal et coloration.
 
 Créé par **Marhoum Abdelaziz** — [github.com/abdelazizmarhoum](https://github.com/abdelazizmarhoum)
 
@@ -17,8 +17,6 @@ Créé par **Marhoum Abdelaziz** — [github.com/abdelazizmarhoum](https://githu
   - Construction animée pas à pas (départ avec sommets seuls, ajout des arêtes acceptées et aperçu rouge pointillé des cycles rejetés), contrôles de lecture complets et partage du rapport.
 - **Flot Maximal & Coupe Minimale (Ford–Fulkerson / Edmonds–Karp)** :
   - Stratégie **BFS (Edmonds–Karp)** ou **DFS**, bascule en direct entre **Réseau ($f/c$)** et **Graphe résiduel ($G_f$)** avec arcs de retour pointillés, goulot $\Delta$, vérification de la conservation du flot et théorème Flot-Max / Coupe-Min.
-- **PERT / CPM (Ordonnancement & Chemin Critique)** :
-  - Calcul des dates $ES, EF, LS, LF$, marges totale et libre, visualisation du DAG et surlignage du chemin critique.
 - **Coloration & Planification d'examens** :
   - Coloration exacte par backtracking (≤ 12 sommets), nombre chromatique $\chi(G)$ et génération de planning sans conflits.
 
@@ -37,14 +35,14 @@ npm run lint       # vérifie la qualité avec Expo Lint
 ├── App.js                        # Point d'entrée + SQLiteProvider + thème
 ├── src/
 │   ├── algorithms/               # properties, dijkstra, bellmanFord, floydWarshall,
-│   │                             # kruskal, prim, fordFulkerson, pertCpm, coloring
+│   │                             # kruskal, prim, fordFulkerson, coloring
 │   ├── assets/cytoscapeBundle.js # Cytoscape.js embarqué hors ligne
 │   ├── components/               # GraphCanvas + UI Primitives + VertexPicker
 │   ├── db/                       # migrations, graphRepository, settingsRepository (SQLite)
 │   ├── graph/                    # model, parser, validate, examples, generator
 │   ├── navigation/               # AppNavigator (Bottom Tabs + Stack)
 │   ├── screens/                  # MyGraphs, Editor, Analyse, ShortestPath,
-│   │                             # Kruskal/Prim, FordFulkerson, Pert, Coloring, Settings
+│   │                             # Kruskal/Prim, FordFulkerson, Coloring, Settings
 │   ├── store/                    # Zustand (graphStore, shortestPathStore, themeStore)
 │   ├── theme/                    # Design system Modern Precision Lab (Light & Dark)
 │   └── utils/exporters.js        # Export liste d'arêtes & rapports d'étude

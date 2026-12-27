@@ -1,7 +1,7 @@
 /**
  * screens/MyGraphsScreen.js
  * Bibliothèque locale de graphes (SQLite) — Recherche, filtres, duplication,
- * générateur de graphes, exemples prêts à tester et accès PERT/CPM.
+ * générateur de graphes et exemples prêts à tester.
  */
 
 import React, { useState, useCallback, useMemo } from 'react';
@@ -205,7 +205,7 @@ export default function MyGraphsScreen({ navigation }) {
               />
             </View>
 
-            {/* Quick Tools Strip: Generator, Examples, PERT/CPM */}
+            {/* Quick Tools Strip: Generator & Examples */}
             <View style={styles.quickTools}>
               <TouchableOpacity
                 style={[
@@ -226,16 +226,6 @@ export default function MyGraphsScreen({ navigation }) {
               >
                 <Ionicons name="library-outline" size={16} color={colors.accent} />
                 <Text style={[styles.quickChipText, { color: colors.text }]}>Exemples</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[
-                  styles.quickChip,
-                  { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: radius.md },
-                ]}
-                onPress={() => navigation.navigate('PertCpm')}
-              >
-                <Ionicons name="calendar-outline" size={16} color={colors.success} />
-                <Text style={[styles.quickChipText, { color: colors.text }]}>PERT / CPM</Text>
               </TouchableOpacity>
             </View>
 
